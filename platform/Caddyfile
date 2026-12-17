@@ -1,0 +1,14 @@
+{$SITE_URL} {
+	request_body {
+		max_size 1MB
+	}
+	header {
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+	reverse_proxy web:3000 {
+		header_up X-Real-IP {remote_host}
+	}
+}

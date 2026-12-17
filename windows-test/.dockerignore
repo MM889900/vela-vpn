@@ -1,0 +1,10 @@
+.env*
+.git
+.output
+.nuxt
+node_modules
+*.log
+data
+*.pem
+*.key
+__pycache__

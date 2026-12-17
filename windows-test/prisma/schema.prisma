@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  MEMBER
+  ADMIN
+}
+
+enum Purpose {
+  VERIFY
+  RESET
+}
+
+enum Channel {
+  USDT
+  ALIPAY
+  WECHAT
+}
+
+enum SaleState {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+  REVIEW
+  REFUNDED
+}
+
+enum PayoutState {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
+}
+
+model Member {
+  id         String     @id @default(cuid())
+  email      String     @unique
+  digest     String
+  role       Role       @default(MEMBER)
+  verified   DateTime?
+  banned     Boolean    @default(false)
+  inviteCode String     @unique
+  sponsorId  String?
+  sponsor    Member?    @relation("direct", fields: [sponsorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  referrals  Member[]   @relation("direct")
+  joined     DateTime   @default(now())
+  sessions   Login[]
+  links      MailLink[]
+  sales      Sale[]
+  sponsored  Sale[]     @relation("rewardOwner")
+  earnings   Reward[]
+  payouts    Payout[]
+  access     Access?
+  actions    Audit[]
+
+  @@index([sponsorId, joined])
+}
+
+model Login {
+  id          String   @id @default(cuid())
+  memberId    String
+  member      Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  refreshHash String   @unique
+  until       DateTime
+  revoked     Boolean  @default(false)
+
+  @@index([memberId, revoked])
+  @@index([until])
+}
+
+model MailLink {
+  hash     String   @id @db.Char(64)
+  memberId String
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  purpose  Purpose
+  until    DateTime
+
+  @@index([memberId, purpose])
+  @@index([until])
+}
+
+model Throttle {
+  bucket String   @id
+  hits   Int
+  until  DateTime
+
+  @@index([until])
+}
+
+model Plan {
+  id        String   @id @default(cuid())
+  title     String
+  summary   String
+  monthly   Int      @db.UnsignedInt
+  quarterly Int      @db.UnsignedInt
+  yearly    Int      @db.UnsignedInt
+  gib       Int      @db.UnsignedInt
+  slots     Int      @db.UnsignedSmallInt
+  tier      Int      @db.UnsignedSmallInt
+  live      Boolean  @default(true)
+  archived  Boolean  @default(false)
+  sales     Sale[]
+  created   DateTime @default(now())
+}
+
+/// 交易快照独立保存。价格用分，汇率为每美元折合人民币分。
+model Sale {
+  id           String    @id @default(cuid())
+  memberId     String
+  member       Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  planId       String
+  plan         Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  requestId    String
+  title        String
+  months       Int
+  totalFen     Int       @db.UnsignedInt
+  quota        BigInt    @db.UnsignedBigInt
+  slots        Int
+  tier         Int
+  sponsorId    String?
+  sponsor      Member?   @relation("rewardOwner", fields: [sponsorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rateBps      Int       @default(3000)
+  channel      Channel
+  usdFen       Int
+  quoteCents   Int
+  state        SaleState @default(PENDING)
+  remoteId     String?   @unique
+  payUrl       String?   @db.Text
+  cryptoAmount Decimal?  @db.Decimal(26, 8)
+  created      DateTime  @default(now())
+  deadline     DateTime
+  settled      DateTime?
+  receipt      Receipt?
+  reward       Reward?
+
+  @@unique([memberId, requestId])
+  @@index([memberId, created])
+  @@index([state, deadline])
+}
+
+/// saleId 主键阻止重复开通，流水号唯一阻止跨订单复用。
+model Receipt {
+  saleId        String   @id
+  sale          Sale     @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  transactionId String   @unique
+  eventId       String   @unique
+  at            DateTime @default(now())
+}
+
+model Reward {
+  saleId      String   @id
+  sale        Sale     @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  ownerId     String
+  owner       Member   @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  fen         Int      @db.UnsignedInt
+  availableAt DateTime
+  reversed    Boolean  @default(false)
+
+  @@index([ownerId, reversed, availableAt])
+}
+
+model Payout {
+  id        String      @id @default(cuid())
+  memberId  String
+  member    Member      @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  requestId String
+  fen       Int         @db.UnsignedInt
+  account   String      @db.Text
+  state     PayoutState @default(REQUESTED)
+  reference String?     @unique
+  note      String?
+  created   DateTime    @default(now())
+  updated   DateTime    @updatedAt
+
+  @@unique([memberId, requestId])
+  @@index([memberId, state])
+}
+
+model Access {
+  memberId  String   @id
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  title     String
+  until     DateTime
+  quota     BigInt   @db.UnsignedBigInt
+  used      BigInt   @default(0) @db.UnsignedBigInt
+  tier      Int
+  slots     Int
+  suspended Boolean  @default(false)
+  devices   Device[]
+
+  @@index([until])
+}
+
+/// 使用自增地址编号分配 10.96.0.0/12 中的独立隧道地址。
+model Device {
+  id        Int       @id @default(autoincrement())
+  memberId  String
+  access    Access    @relation(fields: [memberId], references: [memberId], onDelete: Cascade)
+  name      String
+  nonce     String
+  publicKey String    @unique @db.VarChar(64)
+  tokenHash String    @unique @db.Char(64)
+  seen      DateTime?
+  created   DateTime  @default(now())
+
+  @@index([memberId])
+}
+
+model Gateway {
+  id         String    @id @default(cuid())
+  name       String
+  host       String
+  port       Int
+  publicKey  String    @unique @db.VarChar(64)
+  secretHash String    @unique @db.Char(64)
+  tier       Int
+  live       Boolean   @default(false)
+  seen       DateTime?
+  reports    Report[]
+
+  @@unique([host, port])
+}
+
+model Report {
+  gatewayId String
+  gateway   Gateway  @relation(fields: [gatewayId], references: [id], onDelete: Cascade)
+  batch     String
+  created   DateTime @default(now())
+
+  @@id([gatewayId, batch])
+  @@index([created])
+}
+
+model Settings {
+  id      Int     @id @default(1)
+  brand   String  @default("帆行 Vela")
+  support String  @default("")
+  banner  String  @default("")
+  usdt    Boolean @default(false)
+  alipay  Boolean @default(false)
+  wechat  Boolean @default(false)
+  usdFen  Int     @default(720)
+}
+
+model Audit {
+  id      String   @id @default(cuid())
+  actorId String?
+  actor   Member?  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action  String
+  target  String
+  at      DateTime @default(now())
+
+  @@index([at])
+}

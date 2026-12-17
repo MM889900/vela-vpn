@@ -1,0 +1,299 @@
+import { spawn } from "node:child_process";
+import { randomUUID, createHmac, randomBytes } from "node:crypto";
+import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
+import { PrismaClient } from "@prisma/client";
+const db = new PrismaClient();
+const url = new URL(process.env.DATABASE_URL);
+assert.ok(
+  /^\/check_/.test(url.pathname) &&
+    ["127.0.0.1", "localhost"].includes(url.hostname),
+  "仅限本机 check_ 测试库",
+);
+const site = "http://127.0.0.1:3019",
+  ep = site + "/api/",
+  pass = "MyTestPass12345";
+const app = spawn(
+  process.execPath,
+  ["--import", "./tests/gateways.mjs", ".output/server/index.mjs"],
+  {
+    env: {
+      ...process.env,
+      SITE_URL: site,
+      NITRO_HOST: "127.0.0.1",
+      NITRO_PORT: "3019",
+      DEV_MAIL: "true",
+      STRIPE_SECRET_KEY: "local",
+      STRIPE_WEBHOOK_SECRET: "local-sig",
+      NOW_API_KEY: "local",
+      NOW_IPN_SECRET: "local-sig",
+    },
+  },
+);
+let logs = "";
+app.stdout.on("data", (b) => (logs += b));
+app.stderr.on("data", (b) => process.stderr.write(b));
+const jar = {};
+async function call(path, data, login = "", expected = 200, headers = {}) {
+  const r = await fetch(ep + path, {
+    method: data ? "POST" : "GET",
+    headers: {
+      Origin: site,
+      "Content-Type": "application/json",
+      Cookie: jar[login] || "",
+      ...headers,
+    },
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  const text = await r.text();
+  assert.equal(
+    r.status,
+    expected,
+    path + " " + r.status + " " + (r.ok ? "" : text.slice(0, 280)),
+  );
+  if (r.headers.getSetCookie().length)
+    jar[login] = r.headers
+      .getSetCookie()
+      .map((x) => x.split(";")[0])
+      .join("; ");
+  return r.headers.get("content-type")?.includes("application/json")
+    ? JSON.parse(text)
+    : text;
+}
+const addr = () => randomBytes(6).toString("hex") + "@example.invalid";
+async function register(email, invite) {
+  await call("auth/register", { email, password: pass, invite });
+  const code = logs
+    .split(email + " ")
+    .at(-1)
+    .split("\n")[0]
+    .split("#")[1];
+  assert.ok(code, "mail missing");
+  await call("auth/verify", { code });
+  await call("auth/verify", { code }, "", 400);
+  await call("auth/login", { email, password: pass }, email);
+  return call("user", null, email);
+}
+function signed(path, r) {
+  const t = Math.floor(Date.now() / 1000),
+    raw = JSON.stringify(r);
+  const sig = (a, data) =>
+    createHmac(a, "local-sig").update(data).digest("hex");
+  return path === "stripe"
+    ? { "stripe-signature": "t=" + t + ",v1=" + sig("sha256", t + "." + raw) }
+    : {
+        "x-nowpayments-sig": sig(
+          "sha512",
+          JSON.stringify(r, Object.keys(r).sort()),
+        ),
+      };
+}
+async function pay(s, wrong = false) {
+  const kind = s.channel === "USDT" ? "now" : "stripe";
+  const r =
+    kind === "now"
+      ? {
+          payment_id: s.id,
+          order_id: s.id,
+          payment_status: "finished",
+          pay_amount: 8.4,
+          actually_paid: wrong ? 8.3 : 8.4,
+          pay_currency: "usdttrc20",
+          price_currency: "usd",
+          price_amount: s.quoteCents / 100,
+        }
+      : {
+          id: "evt_" + s.id,
+          type: "checkout.session.completed",
+          data: {
+            object: {
+              id: "cs_" + s.id,
+              mode: "payment",
+              payment_intent: "pi_" + s.id,
+              payment_status: "paid",
+              metadata: { sale: s.id },
+              client_reference_id: s.id,
+              currency: "cny",
+              amount_total: wrong ? 1 : s.totalFen,
+              payment_method_types: [
+                s.channel === "WECHAT" ? "wechat_pay" : "alipay",
+              ],
+            },
+          },
+        };
+  const send = () =>
+    call("payment/" + kind, r, "", wrong ? 409 : 200, signed(kind, r));
+  await Promise.all([send(), send(), send()]);
+}
+try {
+  for (let i = 0; i < 70 && !logs.includes("Listening"); i++) await wait(100);
+  await call("user", null, "", 401);
+  await call(
+    "auth/login",
+    { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD },
+    "admin",
+  );
+  const cfg = (await call("admin", null, "admin")).settings;
+  delete cfg.id;
+  await call(
+    "admin/settings",
+    { ...cfg, alipay: true, usdt: true, wechat: true },
+    "admin",
+  );
+  const first = addr(),
+    buyer = addr(),
+    u = await register(first),
+    v = await register(buyer, u.user.code);
+  await call("admin", null, buyer, 403);
+  await call("auth/logout", {}, buyer, 403, { Origin: "https://bad.invalid" });
+  await call(
+    "auth/register",
+    {
+      email: first.replace("@", "+alias@"),
+      password: pass,
+      invite: u.user.code,
+    },
+    "",
+    400,
+  );
+  const old = jar[buyer];
+  await call("auth/refresh", {}, buyer);
+  await call("auth/refresh", {}, buyer, 401, { Cookie: old });
+  console.log("PASS 注册、验证单次使用、登录、刷新轮换、权限和来源校验");
+  const plan = v.plans[1];
+  const ask = {
+    planId: plan.id,
+    channel: "USDT",
+    months: 1,
+    requestId: randomUUID(),
+  };
+  const sale = await call("order", ask, buyer);
+  assert.equal((await call("order", ask, buyer)).id, sale.id);
+  await call("payment/now", {}, "", 401);
+  await pay(sale, true);
+  await call("admin/plan", { ...plan, gib: 1, monthly: 555 }, "admin");
+  await pay(sale);
+  assert.equal(
+    (await call("user", null, buyer)).access.quota,
+    String(plan.gib * 1073741824),
+  );
+  await call("admin/plan", plan, "admin");
+  for (const ch of ["WECHAT", "ALIPAY"]) {
+    const other = await call(
+      "order",
+      { ...ask, channel: ch, requestId: randomUUID() },
+      buyer,
+    );
+    await pay(other, true);
+    await pay(other);
+  }
+  const b = await call("user", null, buyer);
+  assert.equal(b.access.quota, String(3 * plan.gib * 1073741824));
+  assert.equal(
+    (await call("user", null, first)).wallet.pending,
+    3 * Math.floor(plan.monthly * 0.3),
+  );
+  console.log(
+    "PASS 三渠道重复并发签名回调、金额校验、订单快照、续费、30% 计佣",
+  );
+  const g = await call(
+    "admin/node",
+    {
+      host: "node.invalid",
+      name: "Test",
+      publicKey: randomBytes(32).toString("base64"),
+      port: 51820,
+      tier: 1,
+      live: true,
+    },
+    "admin",
+  );
+  const auth = { Authorization: "Bearer " + g.secret };
+  await call("device/add", { name: "phone" }, buyer);
+  const ping = { batch: randomUUID(), samples: [] };
+  const peer = (await call("sync", ping, "", 200, auth)).peers[0];
+  const device = (await call("user", null, buyer)).access.devices[0];
+  const path = device.url.split("/api/")[1];
+  assert.match(await call(path + "?format=wg"), /PrivateKey/);
+  assert.equal(JSON.parse(await call(path)).proxies[0].type, "wireguard");
+  const batch = {
+    batch: randomUUID(),
+    samples: [{ key: peer.key, bytes: "12345", online: true }],
+  };
+  await call("sync", batch, "", 200, auth);
+  await call("sync", batch, "", 200, auth);
+  assert.equal((await call("user", null, buyer)).access.used, "12345");
+  await call("device/rotate", { deviceId: device.id }, buyer);
+  await call(path, null, "", 403);
+  const newPeer = (
+    await call("sync", { ...ping, batch: randomUUID() }, "", 200, auth)
+  ).peers[0];
+  assert.notEqual(peer.key, newPeer.key);
+  console.log("PASS 订阅、节点同步、流量去重、撤销旧密钥");
+  const member = await db.member.findUniqueOrThrow({ where: { email: first } });
+  await db.reward.updateMany({
+    where: { ownerId: member.id },
+    data: { availableAt: new Date(0) },
+  });
+  const withdraw = {
+    fen: 2000,
+    account: "test-only-account",
+    requestId: randomUUID(),
+  };
+  const w = await call("invite/withdraw", withdraw, first);
+  await call(
+    "invite/withdraw",
+    { ...withdraw, requestId: randomUUID() },
+    first,
+    400,
+  );
+  await call("admin/payout", { id: w.id, state: "APPROVED" }, "admin");
+  assert.equal(
+    (await call("admin/reveal", { id: w.id }, "admin")).account,
+    withdraw.account,
+  );
+  await call(
+    "admin/payout",
+    { id: w.id, state: "PAID", reference: randomUUID() },
+    "admin",
+  );
+  await call("admin/payout", { id: w.id, state: "REJECTED" }, "admin", 400);
+  console.log("PASS 余额冻结、审核、收款资料解密、打款防重复");
+  const sub = addr();
+  await register(sub, v.user.code);
+  const third = await call("order", { ...ask, requestId: randomUUID() }, sub);
+  await pay(third);
+  assert.equal((await call("user", null, first)).wallet.pending, 0);
+  assert.equal(
+    (await call("user", null, buyer)).wallet.pending,
+    Math.floor(plan.monthly * 0.3),
+  );
+  await call("auth/forgot", { email: sub });
+  const code = logs
+    .split(sub + " ")
+    .at(-1)
+    .split("\n")[0]
+    .split("#")[1];
+  await call("auth/reset", { code, password: pass + "new" });
+  await call("user", null, sub, 401);
+  await call("auth/login", { email: sub, password: pass + "new" }, sub);
+  const accessMember = await db.member.findUniqueOrThrow({
+    where: { email: buyer },
+  });
+  await db.access.update({
+    where: { memberId: accessMember.id },
+    data: { until: new Date(0) },
+  });
+  const peers = (
+    await call("sync", { batch: randomUUID(), samples: [] }, "", 200, auth)
+  ).peers;
+  assert.ok(!peers.some((x) => x.key === newPeer.key));
+  console.log(
+    "PASS 拒绝同邮箱别名自邀、仅一级返佣、密码重置撤销会话、到期移除节点设备",
+  );
+  await call("admin/delete-node", { id: g.id }, "admin");
+  await call("admin/settings", cfg, "admin");
+} finally {
+  app.kill();
+  await db.$disconnect();
+}

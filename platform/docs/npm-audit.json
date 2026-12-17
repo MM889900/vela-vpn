@@ -1,0 +1,289 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "@nuxt/nitro-server": {
+      "name": "@nuxt/nitro-server",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1242827,
+          "name": "@nuxt/nitro-server",
+          "dependency": "@nuxt/nitro-server",
+          "title": "Nuxt: Server-side route rules (`redirect`, `headers`, `proxy`, `ssr`) are skipped for case-variant paths when routing is case-insensitive",
+          "url": "https://github.com/advisories/GHSA-vjh5-4x84-xrqp",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-178",
+            "CWE-863"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=3.20.0 <4.0.0"
+        },
+        {
+          "source": 1247421,
+          "name": "@nuxt/nitro-server",
+          "dependency": "@nuxt/nitro-server",
+          "title": "Nuxt: Colliding island props can share one `/__nuxt_island` path (incomplete fix for CVE-2026-46342)",
+          "url": "https://github.com/advisories/GHSA-hf59-9xwc-2g4p",
+          "severity": "low",
+          "cwe": [
+            "CWE-116",
+            "CWE-349"
+          ],
+          "cvss": {
+            "score": 3.1,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N"
+          },
+          "range": ">=3.21.6 <4.0.0"
+        },
+        {
+          "source": 1247433,
+          "name": "@nuxt/nitro-server",
+          "dependency": "@nuxt/nitro-server",
+          "title": "Nuxt: Incomplete fix for GHSA-6gq8-jgmh-3ffp: an encoded slash (`%2F`) in the request path bypasses route rules on catch-all page routes",
+          "url": "https://github.com/advisories/GHSA-f3x9-2chm-73c8",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-436",
+            "CWE-863"
+          ],
+          "cvss": {
+            "score": 6.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N"
+          },
+          "range": ">=3.20.0 <4.0.0"
+        },
+        "nuxt"
+      ],
+      "effects": [
+        "nuxt"
+      ],
+      "range": "3.20.0 - 3.21.11",
+      "nodes": [
+        "node_modules/@nuxt/nitro-server"
+      ],
+      "fixAvailable": {
+        "name": "nuxt",
+        "version": "4.7.1",
+        "isSemVerMajor": true
+      }
+    },
+    "@nuxt/schema": {
+      "name": "@nuxt/schema",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1246688,
+          "name": "@nuxt/schema",
+          "dependency": "@nuxt/schema",
+          "title": "Nuxt dev server serves files from a parent directory with a stray lockfile or workspace file",
+          "url": "https://github.com/advisories/GHSA-mjrq-cffv-q4qc",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-552"
+          ],
+          "cvss": {
+            "score": 5.9,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+          },
+          "range": ">=3.5.0 <4.6.4"
+        }
+      ],
+      "effects": [
+        "nuxt"
+      ],
+      "range": "3.5.0 - 4.6.3",
+      "nodes": [
+        "node_modules/nuxt/node_modules/@nuxt/schema"
+      ],
+      "fixAvailable": {
+        "name": "nuxt",
+        "version": "4.7.1",
+        "isSemVerMajor": true
+      }
+    },
+    "@nuxt/vite-builder": {
+      "name": "@nuxt/vite-builder",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1244029,
+          "name": "@nuxt/vite-builder",
+          "dependency": "@nuxt/vite-builder",
+          "title": "Nuxt dev server exposes private runtime config through the Nitro dev bundle",
+          "url": "https://github.com/advisories/GHSA-648h-gw55-m2g7",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-200",
+            "CWE-538",
+            "CWE-552"
+          ],
+          "cvss": {
+            "score": 5.9,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+          },
+          "range": ">=3.0.0 <4.6.3"
+        },
+        "nuxt"
+      ],
+      "effects": [
+        "nuxt"
+      ],
+      "range": "3.0.0 - 4.6.2",
+      "nodes": [
+        "node_modules/@nuxt/vite-builder"
+      ],
+      "fixAvailable": {
+        "name": "nuxt",
+        "version": "4.7.1",
+        "isSemVerMajor": true
+      }
+    },
+    "nuxt": {
+      "name": "nuxt",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        "@nuxt/nitro-server",
+        "@nuxt/schema",
+        "@nuxt/vite-builder",
+        {
+          "source": 1242829,
+          "name": "nuxt",
+          "dependency": "nuxt",
+          "title": "Nuxt: Server-side route rules (`redirect`, `headers`, `proxy`, `ssr`) are skipped for case-variant paths when routing is case-insensitive",
+          "url": "https://github.com/advisories/GHSA-vjh5-4x84-xrqp",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-178",
+            "CWE-863"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=3.0.0 <4.0.0"
+        },
+        {
+          "source": 1242831,
+          "name": "nuxt",
+          "dependency": "nuxt",
+          "title": "Nuxt server islands render `useHeadSafe` input without sanitisation",
+          "url": "https://github.com/advisories/GHSA-xfq5-w38q-pc2x",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-79"
+          ],
+          "cvss": {
+            "score": 5.4,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N"
+          },
+          "range": ">=3.13.0 <4.6.2"
+        },
+        {
+          "source": 1242832,
+          "name": "nuxt",
+          "dependency": "nuxt",
+          "title": "Nuxt: Incomplete fix for GHSA-934w-87qh-qr26: a `javascript:` URL prefixed with an ASCII control character executes from `<NuxtLink>` when `pages` is disabled",
+          "url": "https://github.com/advisories/GHSA-jjm6-p2m9-9w4x",
+          "severity": "low",
+          "cwe": [
+            "CWE-79"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": "<4.6.0"
+        },
+        {
+          "source": 1247423,
+          "name": "nuxt",
+          "dependency": "nuxt",
+          "title": "Nuxt: Colliding island props can share one `/__nuxt_island` path (incomplete fix for CVE-2026-46342)",
+          "url": "https://github.com/advisories/GHSA-hf59-9xwc-2g4p",
+          "severity": "low",
+          "cwe": [
+            "CWE-116",
+            "CWE-349"
+          ],
+          "cvss": {
+            "score": 3.1,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N"
+          },
+          "range": ">=3.21.6 <4.0.0"
+        },
+        {
+          "source": 1247425,
+          "name": "nuxt",
+          "dependency": "nuxt",
+          "title": "Nuxt exposes the message and data of unhandled errors thrown during server rendering",
+          "url": "https://github.com/advisories/GHSA-96x6-fvhx-49hg",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-209"
+          ],
+          "cvss": {
+            "score": 5.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+          },
+          "range": ">=3.0.0 <4.0.0"
+        },
+        {
+          "source": 1247435,
+          "name": "nuxt",
+          "dependency": "nuxt",
+          "title": "Nuxt: Incomplete fix for GHSA-6gq8-jgmh-3ffp: an encoded slash (`%2F`) in the request path bypasses route rules on catch-all page routes",
+          "url": "https://github.com/advisories/GHSA-f3x9-2chm-73c8",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-436",
+            "CWE-863"
+          ],
+          "cvss": {
+            "score": 6.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N"
+          },
+          "range": ">=3.0.0 <4.0.0"
+        }
+      ],
+      "effects": [
+        "@nuxt/nitro-server",
+        "@nuxt/vite-builder"
+      ],
+      "range": "<=4.6.3",
+      "nodes": [
+        "node_modules/nuxt"
+      ],
+      "fixAvailable": {
+        "name": "nuxt",
+        "version": "4.7.1",
+        "isSemVerMajor": true
+      }
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 4,
+      "high": 0,
+      "critical": 0,
+      "total": 4
+    },
+    "dependencies": {
+      "prod": 646,
+      "dev": 35,
+      "optional": 139,
+      "peer": 33,
+      "peerOptional": 0,
+      "total": 823
+    }
+  }
+}

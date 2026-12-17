@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+node_modules
+.output
+.nuxt
+*.log
+.test-*
+*.pem
+*.key
+data/

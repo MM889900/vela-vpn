@@ -1,0 +1,217 @@
+<script setup lang="ts">
+import { usePortal } from "~/stores/portal";
+const p = usePortal();
+const { data: c } = await useFetch<any>("/api/public", { key: "catalog" });
+const faq = computed(() => [
+  [
+    p.t("怎样开始使用？", "How do I start?"),
+    p.t(
+      "注册并验证邮箱，付款后在用户中心添加设备。下载 WireGuard 配置，或将订阅地址导入 Mihomo。",
+      "Verify your email, pay, add a device and import the WireGuard file or Mihomo URL.",
+    ),
+  ],
+  [
+    p.t("流量如何计算？", "How is usage measured?"),
+    p.t(
+      "按上传和下载合计。季付和年付一次获得整个周期的流量。同权益续费会延长到期日，剩余流量继续可用。",
+      "Upload and download both count. Each cycle is credited upfront. Renewals carry over remaining data.",
+    ),
+  ],
+  [
+    p.t("可以更换设备吗？", "Can I switch devices?"),
+    p.t(
+      "可以。先移除旧设备，再添加新设备。订阅链接泄露时，请立即重置。",
+      "Remove the old device first. Reset a link if exposed.",
+    ),
+  ],
+]);
+function choose(a: any, m: number) {
+  navigateTo("/auth?mode=register&plan=" + a.id + "&months=" + m);
+}
+</script>
+<template>
+  <main class="wrap">
+    <section class="hero">
+      <div class="relative z-10">
+        <span class="tag"><i /> WIREGUARD®　/　VPN</span>
+        <h1>
+          {{ p.t("一键启程，", "Ready to go.") }}<br /><em>{{
+            p.t("自在连接。", "Stay connected.")
+          }}</em>
+        </h1>
+        <p>
+          {{
+            p.t(
+              "从家里的电脑到旅途中的手机，一个账号管理你的加密连接。",
+              "Manage encrypted connections across your devices, at home or on the road.",
+            )
+          }}
+        </p>
+        <div class="flex gap-3 items-center flex-wrap mt-8">
+          <a class="btn lime" href="#plans"
+            >{{ p.t("查看套餐", "See plans") }}　↗</a
+          ><NuxtLink class="outline-btn" to="/auth"
+            >{{ p.t("登录账号", "Sign in") }} →</NuxtLink
+          >
+        </div>
+      </div>
+      <div class="orb" aria-hidden="true">
+        <svg viewBox="0 0 510 460" fill="none">
+          <defs>
+            <radialGradient id="sea" cx=".28" cy=".2" r=".86">
+              <stop stop-color="#4fd1a9" />
+              <stop offset=".58" stop-color="#097e69" />
+              <stop offset="1" stop-color="#00483e" />
+            </radialGradient>
+            <pattern
+              id="dots"
+              width="8"
+              height="8"
+              patternUnits="userSpaceOnUse"
+            >
+              <circle cx="3" cy="3" r="1.6" fill="#bdffd0" opacity=".65" />
+            </pattern>
+            <clipPath id="clip"><circle cx="260" cy="226" r="172" /></clipPath>
+          </defs>
+          <circle
+            cx="260"
+            cy="226"
+            r="203"
+            stroke="#96ffce"
+            stroke-opacity=".14"
+            stroke-dasharray="4 8"
+          />
+          <circle
+            cx="260"
+            cy="226"
+            r="172"
+            fill="url(#sea)"
+            stroke="#8cfcbd"
+            stroke-opacity=".6"
+          />
+          <g clip-path="url(#clip)" transform="rotate(-18 260 226)">
+            <g stroke="#adfadc" stroke-opacity=".23">
+              <ellipse
+                v-for="n in [45, 96, 144]"
+                :key="n"
+                cx="260"
+                cy="226"
+                :rx="n"
+                ry="172"
+              />
+              <path
+                v-for="n in [-126, -87, -43, 0, 43, 87, 126]"
+                :key="n"
+                :d="
+                  'M60 ' +
+                  (226 + n) +
+                  ' Q260 ' +
+                  (310 + n) +
+                  ' 460 ' +
+                  (226 + n)
+                "
+              />
+            </g>
+            <path
+              fill="url(#dots)"
+              d="M125 62L255 40 272 92 240 108 217 155 173 150 145 204 119 174 71 110ZM139 196L174 191 225 241 211 283 187 310 159 386 139 343 151 267 116 245ZM289 92L353 60 446 136 428 226 397 185 375 212 351 157 311 185 270 155ZM277 192L338 184 362 223 333 286 316 330 284 293 293 251 250 229ZM369 312L399 288 452 310 397 352 359 352Z"
+            />
+          </g>
+          <path
+            d="M98 207 Q207 1 380 173T446 269 M133 315Q216 114 307 274T397 322"
+            stroke="#e2ffa6"
+            stroke-dasharray="5 6"
+            opacity=".85"
+          />
+          <path
+            d="M92 195C-67 406 373 337 475 155Q509 80 403 101"
+            stroke="#dbff9f"
+            stroke-width="2"
+          />
+          <g
+            v-for="(v, i) in [
+              [103, 201],
+              [386, 178],
+              [134, 312],
+              [309, 270],
+              [455, 183],
+            ]"
+            :key="i"
+          >
+            <circle :cx="v[0]" :cy="v[1]" r="14" fill="#deffa0" opacity=".18" />
+            <circle :cx="v[0]" :cy="v[1]" r="5" fill="#efffb8" />
+          </g>
+          <g transform="translate(202 150) rotate(9 60 65)">
+            <path
+              d="M60 0L119 22V68Q119 112 60 143Q1 112 1 68V22Z"
+              fill="#e0ffad"
+              stroke="#f0ffde"
+              stroke-width="3"
+            />
+            <path
+              d="M27 69L51 92 94 46"
+              stroke="#075445"
+              stroke-width="12"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </g>
+        </svg>
+      </div>
+    </section>
+    <section id="network" class="strip">
+      <div>
+        <b>{{ p.t("设备独立密钥", "Per-device keys") }}</b>
+        <p>{{ p.t("支持随时撤销和重置", "Revoke or rotate at any time") }}</p>
+      </div>
+      <div>
+        <b>{{ p.t("流量透明", "Clear metering") }}</b>
+        <p>{{ p.t("随时查看用量与到期时间", "Track data and expiration") }}</p>
+      </div>
+      <div>
+        <b
+          >{{ p.t("在线节点", "Online nodes") }} ·
+          {{ c?.nodes?.length || 0 }}</b
+        >
+        <p>
+          {{
+            c?.nodes?.map((n: any) => n.name).join(" · ") ||
+            p.t("尚无在线节点", "No online nodes")
+          }}
+        </p>
+      </div>
+    </section>
+    <Plans :plans="c?.plans || []" @choose="choose" />
+    <section class="duo my-20">
+      <div id="download">
+        <p class="kicker">CLIENTS</p>
+        <h2>{{ p.t("从你的设备开始", "Get connected") }}</h2>
+        <p class="quiet mb-5">
+          {{
+            p.t(
+              "使用 WireGuard 官方客户端导入配置。",
+              "Import your profile in the official WireGuard app.",
+            )
+          }}
+        </p>
+        <a
+          v-for="name in ['Windows', 'macOS', 'Android', 'iOS']"
+          :key="name"
+          class="download"
+          href="https://www.wireguard.com/install/"
+          target="_blank"
+          rel="noopener"
+          >{{ name }} ↗</a
+        >
+      </div>
+      <div id="faq">
+        <p class="kicker">FAQ</p>
+        <h2>{{ p.t("常见问题", "Common questions") }}</h2>
+        <details v-for="f in faq" :key="f[0]">
+          <summary>{{ f[0] }}</summary>
+          <p>{{ f[1] }}</p>
+        </details>
+      </div>
+    </section>
+  </main>
+</template>

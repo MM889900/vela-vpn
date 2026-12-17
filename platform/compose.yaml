@@ -1,0 +1,75 @@
+name: vela
+x-database: &database
+  DATABASE_URL: mysql://vela:${MYSQL_PASSWORD:?set MYSQL_PASSWORD}@db:3306/vela
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: vela
+      MYSQL_USER: vela
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -uvela -Dvela -e 'SELECT 1'"]
+      interval: 5s
+      retries: 40
+      timeout: 4s
+  init:
+    build:
+      context: .
+      target: build
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *database
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?required}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?required}
+    command: ["sh","-ec","npm run migrate && npm run seed"]
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      <<: *database
+      SITE_URL: ${SITE_URL:?required}
+      MASTER_KEY: ${MASTER_KEY:?required}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      DEV_MAIL: ${DEV_MAIL:-false}
+      TRUST_EDGE: "true"
+      NOW_API_KEY: ${NOW_API_KEY:-}
+      NOW_IPN_SECRET: ${NOW_IPN_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/public').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      SITE_URL: ${SITE_URL:?required}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - caddy_config:/config
+volumes:
+  mysql:
+  certs:
+  caddy_config:

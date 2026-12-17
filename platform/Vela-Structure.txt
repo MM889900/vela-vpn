@@ -1,0 +1,61 @@
+Vela-VPN/
+├── assets/
+│   └── main.css
+├── components/
+│   └── Plans.vue
+├── docs/
+│   ├── DEPENDENCIES.md
+│   ├── VERIFICATION.md
+│   └── npm-audit.json
+├── node/
+│   ├── agent.py
+│   └── setup.sh
+├── pages/
+│   ├── account.vue
+│   ├── admin.vue
+│   ├── auth.vue
+│   ├── index.vue
+│   └── privacy.vue
+├── prisma/
+│   ├── migrations/
+│   │   ├── 202612170001_init/
+│   │   │   └── migration.sql
+│   │   └── migration_lock.toml
+│   ├── schema.prisma
+│   └── seed.mjs
+├── server/
+│   ├── api/
+│   │   └── [...].ts
+│   ├── lib/
+│   │   ├── account.ts
+│   │   ├── admin.ts
+│   │   ├── auth.ts
+│   │   ├── core.ts
+│   │   ├── network.ts
+│   │   └── payment.ts
+│   └── plugins/
+│       └── cleanup.ts
+├── stores/
+│   └── portal.ts
+├── tests/
+│   ├── agent_test.py
+│   ├── contract.mjs
+│   └── gateways.mjs
+├── tools/
+│   └── init.mjs
+├── .dockerignore
+├── .env.example
+├── .gitignore
+├── Caddyfile
+├── Dockerfile
+├── LICENSE
+├── README.md
+├── Vela-Structure.txt
+├── app.vue
+├── compose.yaml
+├── nuxt.config.ts
+├── package-lock.json
+├── package.json
+├── tailwind.config.ts
+├── tsconfig.json
+└── tsconfig.server.json
