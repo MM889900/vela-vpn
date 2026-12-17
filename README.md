@@ -1,0 +1,26 @@
+# 帆行 Vela VPN
+
+基于 Nuxt 3、Vue、TypeScript、Pinia、Tailwind CSS 和 Prisma 的独立订阅平台。控制端使用 MySQL 8，Linux 节点通过 WireGuard 提供网络连接。客户端使用 WireGuard 或 Mihomo。
+
+| 路径 | 用途 |
+| --- | --- |
+| [platform](platform/README.md) | 平台 1.0.0，含网站、后台、订单、签名回调、一级返佣、Docker Compose 与部署说明 |
+| [platform/node](platform/node) | 节点程序和专用 Linux 服务器的安装脚本 |
+| [windows-test](windows-test/README.md) | 本机体验版，已合入 1.0.1 套餐选择和模拟换购补丁 |
+| [patches/windows-1.0.1](patches/windows-1.0.1) | 旧 Windows 体验版的原地更新工具，新下载者无需运行 |
+
+## Windows 本机测试
+
+启动 Docker Desktop 的 Linux 容器引擎，在 windows-test 目录双击 1-Start.cmd。启动窗口会显示随机生成的账号密码。测试入口为 http://127.0.0.1:3188/auth 。本机体验版模拟收款，不会向真实支付机构发起扣款。禁止将体验版暴露到公网。更新后的测试版允许模拟换购并保留剩余流量和时间。
+
+## 平台部署
+
+先阅读 [平台安装说明](platform/README.md) 和 [验证记录](platform/docs/VERIFICATION.md)。从 platform 目录配置独立的数据库、域名、密钥和发件服务。正式渠道的配置与开通规则保留平台原版行为。平台与体验版各自独立，不要复用数据库和环境文件。
+
+## 验证状态
+
+已在隔离环境测试构建、数据库迁移、模拟支付通知、订阅与返佣。真实商户收款、公网隧道、容量和恢复演练仍待验证。依赖审计记录见 [npm-audit.json](platform/docs/npm-audit.json)，公开运营前请复查风险和适用要求。请勿提交本机凭据、真实设备配置、交易数据和数据库备份。
+
+## 许可
+
+原创代码使用 [MIT](LICENSE) 许可。第三方组件的许可见 [依赖清单](platform/docs/DEPENDENCIES.md)。
