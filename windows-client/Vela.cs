@@ -48,7 +48,9 @@ namespace Vela {
         TextAt(top,"WIREGUARD   /   VPN",242,24,178,36,9,true).ForeColor=Lime;
         foreach(var panel in new[]{loginPanel,desk}){panel.SetBounds(0,86,428,444);Controls.Add(panel);}
         TextAt(loginPanel,"登录你的账号",30,12,368,50,17,true);
-        Field(loginPanel,site,"平台网址（例如 https://vpn.example.com）",74);
+        Field(loginPanel,site,"平台网址",74);
+        site.Text="https://ios3.cn";
+        site.ReadOnly=true;
         Field(loginPanel,email,"邮箱",154);
         Field(loginPanel,pass,"密码",234);
         pass.UseSystemPasswordChar=true;
