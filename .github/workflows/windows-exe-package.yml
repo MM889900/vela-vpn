@@ -1,0 +1,41 @@
+name: Windows EXE package
+on:
+  push:
+    branches: [windows-v1-packaging]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run tests
+        shell: pwsh
+        working-directory: windows-client
+        run: |
+          $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $flags = @('/nologo','/codepage:65001','/optimize+','/platform:x64','/r:System.Net.Http.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Runtime.Serialization.dll','/r:System.ServiceProcess.dll','/r:System.Security.dll','/r:System.Xml.dll','/r:System.Core.dll')
+          & $csc @flags /target:exe /out:ClientTests.exe ClientTests.cs Portal.cs Tunnel.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\ClientTests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $csc @flags /target:winexe /out:Vela.exe Vela.cs Portal.cs Tunnel.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path package -Force
+          Copy-Item Vela.exe,Install.cmd,README.md package
+          (Get-FileHash package/Vela.exe -Algorithm SHA256).Hash | Set-Content package/SHA256.txt
+      - name: Build EXE installer
+        shell: pwsh
+        working-directory: windows-client
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler missing" }
+          & $iscc Vela.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          (Get-FileHash package/Vela-Setup.exe -Algorithm SHA256).Hash | Set-Content package/Setup-SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vela-Windows-x64-installer
+          path: windows-client/package/
+          if-no-files-found: error
