@@ -10,6 +10,7 @@
 | 成交 | 测试进程模拟外部发起收款接口。三种渠道向生产构建的 HTTP 路由各并发发出三次相同有效签名通知，金额错误被拒绝。应用原订单快照，订单只开通一次 |
 | 分销 | 同邮箱别名的直接邀请被拒绝。三人上下级关系中只有直接上级收到 30%。冻结余额、超额申请拒绝、资料解密、人工打款登记和终态保护通过 |
 | 节点 | API 实测设备新增、订阅输出、重置后旧链接拒绝、流量批次去重、过期撤销。Python 使用模拟 wg 输出来验证计数器、对等端增删和地址校验 |
+| 一键部署 | 本机 HTTPS 和 MySQL 测试通过。覆盖脚本下载、故意篡改摘要后中止、过期、重发、撤销、并发兑换、Python 自动注册与首次同步。浏览器实测 390 和 1366 像素宽度下的节点表单与复制流程。未执行真实 VPS 上的 root 系统变更或公网隧道测试 |
 | 浏览器 | Chromium 下 390 和 1366 像素首页无横向溢出。季付选择、登录、用户中心、管理后台九个栏目切换、编辑套餐并保存通过 |
 | 部署文件 | Docker Compose config、Caddy validate、bash -n node/setup.sh 均通过 |
 
@@ -32,6 +33,7 @@
 - 下单 POST /api/order，传 planId、months、channel 和 requestId。请求号由客户端生成 UUID，金额只从服务器读取。
 - 提现 POST /api/invite/withdraw，传 fen、account、requestId。余额由已到期未冲销佣金减去未拒绝提现计算。
 - 设备 POST /api/device/{add,rotate,remove}。个人配置 GET /api/subscribe/{token}，可传 format=wg 和 node 节点编号。
+- 安装 GET /api/node-installer 获取公开脚本。POST /api/enroll/check 检查一次性安装码，POST /api/enroll 原子兑换。GET /api/admin/nodes 查看注册与同步状态，POST /api/admin/node-invite 签发或重发，POST /api/admin/node-revoke 撤销。
 - 节点 POST /api/sync。使用 Authorization Bearer 密钥及 batch、samples。节点无权读取用户密码和客户端私钥。
 - 支付 POST /api/payment/{stripe,now}。必须使用支付服务商签名。
 - 管理 GET /api/admin?page=1&search=，写入 POST /api/admin/{settings,plan,archive,node,node-key,delete-node,ban,grant,suspend,rotate,cancel,refund,payout,reveal}。所有写操作均通过服务端管理员角色校验。

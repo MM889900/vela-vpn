@@ -9,6 +9,10 @@
 | [windows-test](windows-test/README.md) | 本机体验版，已合入 1.0.1 套餐选择和模拟换购补丁 |
 | [patches/windows-1.0.1](patches/windows-1.0.1) | 旧 Windows 体验版的原地更新工具，新下载者无需运行 |
 
+## 一键部署 VPS 节点
+
+在正式版后台选择「节点管理 → 一键部署节点」，生成仅限一次使用的命令，在独立 Debian 或 Ubuntu VPS 上执行。需要 HTTPS 控制端，详情见[部署与故障恢复](platform/README.md#节点部署)。Windows 体验版仍为本机模拟环境。
+
 ## Windows 本机测试
 
 启动 Docker Desktop 的 Linux 容器引擎，在 windows-test 目录双击 1-Start.cmd。启动窗口会显示随机生成的账号密码。测试入口为 http://127.0.0.1:3188/auth 。本机体验版模拟收款，不会向真实支付机构发起扣款。禁止将体验版暴露到公网。更新后的测试版允许模拟换购并保留剩余流量和时间。

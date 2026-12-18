@@ -259,3 +259,17 @@ model Audit {
 
   @@index([at])
 }
+
+// Only redeemed invitations turn into gateways. No placeholder WireGuard keys.
+model GatewayInvite {
+  id        String   @id @default(cuid())
+  name      String
+  host      String
+  port      Int
+  tier      Int
+  codeHash  String   @unique @db.Char(64)
+  expiresAt DateTime
+
+  @@unique([host, port])
+  @@index([expiresAt])
+}

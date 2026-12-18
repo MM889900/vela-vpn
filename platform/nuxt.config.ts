@@ -1,6 +1,16 @@
+import { fileURLToPath } from "node:url";
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
   telemetry: false,
+  nitro: {
+    serverAssets: [
+      {
+        baseName: "gateway",
+        dir: fileURLToPath(new URL("./node", import.meta.url)),
+        pattern: "{agent.py,enroll.py,setup.sh}",
+      },
+    ],
+  },
   devtools: { enabled: false },
   modules: ["@pinia/nuxt"],
   css: ["~/assets/main.css"],

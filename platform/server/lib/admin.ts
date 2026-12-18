@@ -1,3 +1,4 @@
+import { issue } from "./enrollment";
 import { z } from "zod";
 import {
   db,
@@ -45,6 +46,26 @@ const config = z.object({
   wechat: z.boolean(),
   usdFen: z.number().int().min(1).max(100000),
 });
+export async function nodeStatus() {
+  const [nodes, invites] = await Promise.all([
+    db.gateway.findMany({
+      omit: { secretHash: true },
+      orderBy: { name: "asc" },
+    }),
+    db.gatewayInvite.findMany({
+      omit: { codeHash: true },
+      where: { expiresAt: { gt: now() } },
+      orderBy: { expiresAt: "asc" },
+    }),
+  ]);
+  return {
+    nodes: nodes.map((n) => ({
+      ...n,
+      online: n.live && !!n.seen && n.seen >= later(-90),
+    })),
+    invites,
+  };
+}
 export async function report(page: number, search: string) {
   const range = { skip: (page - 1) * 25, take: 25 };
   const email = { contains: search };
@@ -52,7 +73,7 @@ export async function report(page: number, search: string) {
     users,
     orders,
     plans,
-    nodes,
+    nodeData,
     rewards,
     payouts,
     logs,
@@ -79,7 +100,7 @@ export async function report(page: number, search: string) {
       where: { archived: false },
       orderBy: { monthly: "asc" },
     }),
-    db.gateway.findMany({ omit: { secretHash: true } }),
+    nodeStatus(),
     db.reward.findMany({
       where: { owner: { email } },
       include: { owner: { select: { email: true } } },
@@ -115,7 +136,7 @@ export async function report(page: number, search: string) {
     users,
     orders,
     plans,
-    nodes,
+    ...nodeData,
     rewards,
     payouts,
     logs,
@@ -154,6 +175,12 @@ export async function administer(actor: string, op: string, body: any) {
           where: { id: id.parse(key) },
           data: { archived: true, live: false },
         });
+        break;
+      case "node-invite":
+        result = await issue(t, body, key);
+        break;
+      case "node-revoke":
+        await t.gatewayInvite.delete({ where: { id: id.parse(key) } });
         break;
       case "node": {
         const data = gateway.parse(body);

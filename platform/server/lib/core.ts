@@ -117,6 +117,7 @@ export async function cleanup() {
       where: { deadline: { lt: now() }, state: "PENDING" },
       data: { state: "EXPIRED" },
     }),
+    db.gatewayInvite.deleteMany({ where: { expiresAt: { lt: now() } } }),
     db.throttle.deleteMany({ where: { until: { lt: now() } } }),
     db.mailLink.deleteMany({ where: { until: { lt: now() } } }),
     db.login.deleteMany({ where: { until: { lt: now() } } }),

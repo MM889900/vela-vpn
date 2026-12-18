@@ -12,7 +12,8 @@ import { principal, auth } from "../lib/auth";
 import { purchase, callback } from "../lib/payment";
 import { account, catalog, withdraw } from "../lib/account";
 import { devices, sync, subscription } from "../lib/network";
-import { administer, report } from "../lib/admin";
+import { enroll, installer } from "../lib/enrollment";
+import { administer, report, nodeStatus } from "../lib/admin";
 export default defineEventHandler(async (e) => {
   setHeader(e, "Cache-Control", "private, no-store");
   setHeader(e, "X-Content-Type-Options", "nosniff");
@@ -23,7 +24,9 @@ export default defineEventHandler(async (e) => {
     if (extra !== undefined || !["GET", "POST"].includes(e.method))
       fail("无此接口", 404);
     const post = e.method === "POST";
-    const hook = area === "payment" || area === "sync";
+    const enrollment = path === "enroll" || path === "enroll/check";
+    const hook = area === "payment" || area === "sync" || enrollment;
+    if (enrollment) await limit(e, "enroll", 30);
     await limit(
       e,
       area === "auth" ? "auth" : hook ? "service" : "api",
@@ -41,6 +44,12 @@ export default defineEventHandler(async (e) => {
     const body = JSON.parse(raw);
     if (!body || Array.isArray(body) || typeof body !== "object")
       fail("请求体需为对象");
+    if (enrollment && post)
+      return await enroll(e, body, path === "enroll/check");
+    if (path === "node-installer" && !post) {
+      setHeader(e, "Content-Type", "text/plain; charset=utf-8");
+      return await installer();
+    }
     if (path === "sync" && post) return await sync(e, body);
     if (area === "subscribe" && !post) return await subscription(e, action);
     if (area === "auth" && post) return await auth(e, action, body);
@@ -61,6 +70,7 @@ export default defineEventHandler(async (e) => {
         return devices(m.id, m.id, action, body);
       if (area === "admin") {
         if (m.role !== "ADMIN") fail("仅限管理员", 403);
+        if (!post && path === "admin/nodes") return nodeStatus();
         if (!post && path === "admin")
           return report(
             page,

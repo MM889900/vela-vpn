@@ -237,9 +237,13 @@ function transfer(op: string, id: string) {
         </article></template
       >
       <template v-if="[2, 6, 7].includes(i)">
-        <button class="btn" v-if="i !== 7" @click="create">
-          ＋ 新增{{ i === 2 ? "套餐" : "节点" }}
-        </button>
+        <button class="btn" v-if="i === 2" @click="create">＋ 新增套餐</button>
+        <NodeInstaller
+          v-if="i === 6 && !edit"
+          :invites="a.invites"
+          @manual="create"
+          @update="Object.assign(a, $event)"
+        />
         <p v-if="i === 7" class="quiet">
           服务器密钥 · NOWPayments {{ a.ready.usdt ? "已配置" : "未配置" }} /
           Stripe
@@ -300,7 +304,18 @@ function transfer(op: string, id: string) {
         >
           <div>
             <b>{{ v.title || v.name }}</b> ·
-            {{ v.live ? "已启用" : "已停用" }} · L{{ v.tier
+            {{
+              !v.live
+                ? "已停用"
+                : i === 2
+                  ? "已启用"
+                  : v.online
+                    ? "在线"
+                    : v.seen
+                      ? "离线"
+                      : "等待首次同步"
+            }}
+            · L{{ v.tier
             }}<small>{{
               i === 2
                 ? money(v.monthly) + " / 月 · " + v.gib + " GiB"

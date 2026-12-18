@@ -95,6 +95,12 @@ def run():
             state.pop("pending")
             persist(state)
             last_sync = time.monotonic()
+            # Optional readiness marker for the installer, absent on older units.
+            if os.environ.get("RUNTIME_DIRECTORY"):
+                try:
+                    (Path(os.environ["RUNTIME_DIRECTORY"]) / "synced").touch()
+                except OSError:
+                    pass
         except Exception as exc:
             print("sync failed:", type(exc).__name__, flush=True)
             if time.monotonic() - last_sync > 120:
