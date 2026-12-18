@@ -34,6 +34,18 @@ jobs:
           & $iscc Vela.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           (Get-FileHash package/Vela-Setup.exe -Algorithm SHA256).Hash | Set-Content package/Setup-SHA256.txt
+      - name: Assemble deployment bundle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path deploy-bundle -Force
+          Copy-Item windows-client/package/Vela-Setup.exe,windows-client/package/Setup-SHA256.txt,platform/deploy-windows-download.sh deploy-bundle/
+          bash -n deploy-bundle/deploy-windows-download.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vela-Website-Deployment
+          path: deploy-bundle/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Vela-Windows-x64-installer
