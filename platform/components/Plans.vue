@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { usePortal, money } from "~/stores/portal";
-const props = defineProps<{ plans: any[]; cycle?: number }>();
-const emit = defineEmits(["choose"]);
+const props = defineProps<{
+  plans: any[];
+  selected?: string;
+  cycle?: number;
+}>();
+const emit = defineEmits(["choose", "cycle"]);
 const m = ref(props.cycle || 1),
   p = usePortal();
 </script>
@@ -17,7 +21,10 @@ const m = ref(props.cycle || 1),
           v-for="v in [1, 3, 12]"
           :key="v"
           :class="{ on: m === v }"
-          @click="m = v"
+          @click="
+            m = v;
+            emit('cycle', v);
+          "
         >
           {{
             v === 1
@@ -34,11 +41,13 @@ const m = ref(props.cycle || 1),
         v-for="(a, i) in plans"
         :key="a.id"
         class="box price"
-        :class="{ feature: i === 1 }"
+        :class="{ feature: selected ? selected === a.id : i === 1 }"
       >
         <div class="flex justify-between items-center">
           <h3>{{ a.title }}</h3>
-          <span v-if="i === 1" class="badge">{{ p.t("推荐", "Popular") }}</span>
+          <span v-if="!selected && i === 1" class="badge">{{
+            p.t("推荐", "Popular")
+          }}</span>
         </div>
         <p class="mt-1 opacity-70">{{ a.summary }}</p>
         <p class="text-4xl font-bold tracking-tight my-7">
@@ -51,7 +60,12 @@ const m = ref(props.cycle || 1),
         <p>✓　{{ a.slots }} {{ p.t("台设备", "devices") }}</p>
         <p>✓　{{ p.t("节点等级", "Node tier") }} ≤ {{ a.tier }}</p>
         <button class="btn mt-6 w-full" @click="emit('choose', a, m)">
-          {{ p.t("选择套餐", "Choose plan") }} →
+          {{
+            selected === a.id
+              ? p.t("已选择", "Selected")
+              : p.t("选择套餐", "Choose plan")
+          }}
+          →
         </button>
       </article>
     </div>

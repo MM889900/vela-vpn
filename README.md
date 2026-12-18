@@ -4,8 +4,9 @@
 
 | 路径 | 用途 |
 | --- | --- |
-| [platform](platform/README.md) | 平台 1.0.0，含网站、后台、订单、签名回调、一级返佣、Docker Compose 与部署说明 |
+| [platform](platform/README.md) | 平台，含网站、后台、订单、签名回调、一级返佣、Docker Compose 与部署说明 |
 | [platform/node](platform/node) | 节点程序和专用 Linux 服务器的安装脚本 |
+| [windows-client](windows-client/README.md) | Windows x64 测试客户端，含源码、构建、安装、握手判断与故障恢复说明 |
 | [windows-test](windows-test/README.md) | 本机体验版，已合入 1.0.1 套餐选择和模拟换购补丁 |
 | [patches/windows-1.0.1](patches/windows-1.0.1) | 旧 Windows 体验版的原地更新工具，新下载者无需运行 |
 

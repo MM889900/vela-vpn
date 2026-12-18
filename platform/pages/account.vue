@@ -9,6 +9,7 @@ const tabs = [
   ["设备管理", "Devices"],
   ["订单记录", "Orders"],
   ["邀请返佣", "Referrals"],
+  ["客服工单", "Support"],
 ];
 const tab = ref(route.query.tab === "orders" ? 3 : 0),
   page = ref(1);
@@ -72,6 +73,11 @@ function choose(item: any, m: number) {
   plan.value = item;
   months.value = m;
   channel.value = d.value.channels[0] || "";
+  nextTick(() =>
+    document
+      .getElementById("checkout")
+      ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+  );
 }
 async function show(o: any) {
   tab.value = 3;
@@ -91,6 +97,25 @@ function buy() {
     page.value = 1;
     await load();
     await show(item);
+  });
+}
+function pauseDevice(item: any) {
+  if (
+    !item.paused &&
+    !confirm(
+      p.t(
+        "下一次节点同步时撤销这台设备的授权，继续？",
+        "Revoke access at the next gateway sync?",
+      ),
+    )
+  )
+    return;
+  p.run(async () => {
+    await p.api("device/pause", { deviceId: item.id, paused: !item.paused });
+    await load();
+    p.tell(
+      p.t("授权已更新，等待节点同步", "Updated. Waiting for gateway sync."),
+    );
   });
 }
 function device(op: string, deviceId?: number) {
@@ -134,7 +159,29 @@ function submit() {
         <h2>{{ tabs[tab][p.en ? 1 : 0] }}</h2>
         <span class="quiet">{{ d.user.email }}</span>
       </div>
+      <Tickets v-if="tab === 5" />
       <template v-if="tab === 0">
+        <div class="connect-panel">
+          <div class="power-mark" aria-hidden="true">⏻</div>
+          <div class="flex-1">
+            <p class="kicker">VELA　/　WINDOWS</p>
+            <h3>{{ p.t("在电脑上连接", "Connect on Windows") }}</h3>
+            <p class="quiet">
+              {{
+                p.t(
+                  "在客户端登录后点击连接。网页可暂停设备授权。",
+                  "Use the desktop app to connect. Pause device access on the web.",
+                )
+              }}
+            </p>
+          </div>
+          <NuxtLink class="btn" to="/#download"
+            >{{ p.t("获取客户端", "Get the app") }} ↗</NuxtLink
+          >
+          <button class="btn subtle" @click="go(2)">
+            {{ p.t("设备开关", "Device access") }}
+          </button>
+        </div>
         <article class="box feature">
           <small>MEMBERSHIP</small>
           <h2 class="mt-2">
@@ -184,7 +231,7 @@ function submit() {
         </div>
       </template>
       <template v-if="tab === 1"
-        ><article v-if="plan" class="box">
+        ><article id="checkout" v-if="plan" class="box">
           <h3>
             {{ plan.title }} · {{ months }} {{ p.t("个月", "months") }} ·
             {{
@@ -218,7 +265,12 @@ function submit() {
             {{ p.t("确认下单", "Place order") }}
           </button>
         </article>
-        <Plans :plans="d.plans" :cycle="months" @choose="choose"
+        <Plans
+          :plans="d.plans"
+          :selected="plan?.id"
+          :cycle="months"
+          @cycle="months = $event"
+          @choose="choose"
       /></template>
       <template v-if="tab === 2"
         ><form class="box" @submit.prevent="device('add')">
@@ -256,14 +308,40 @@ function submit() {
           </p>
         </form>
         <div v-for="item in a?.devices" :key="item.id" class="box">
-          <h3>{{ item.name }}</h3>
+          <div class="heading">
+            <h3>{{ item.name }}</h3>
+            <button
+              role="switch"
+              :aria-checked="!item.paused"
+              :disabled="p.busy"
+              class="device-toggle"
+              @click="pauseDevice(item)"
+            >
+              <i />{{
+                item.paused
+                  ? p.t("授权已暂停", "Access paused")
+                  : p.t("已授权", "Access enabled")
+              }}
+            </button>
+          </div>
+          <p class="quiet">
+            {{
+              p.t(
+                "授权切换将在节点下次同步时生效。请在客户端连接或断开。",
+                "Access changes take effect on next sync. Use the client to connect or disconnect.",
+              )
+            }}
+          </p>
           <p class="quiet">
             {{ p.t("最近活跃", "Last active") }} · {{ date(item.seen) }}
           </p>
           <div class="actions">
-            <button class="btn" @click="p.copy(item.url)">
+            <button v-if="!item.paused" class="btn" @click="p.copy(item.url)">
               {{ p.t("复制 Mihomo 订阅", "Copy Mihomo URL") }}</button
-            ><a class="btn subtle" :href="item.url + '?format=wg&node=' + node"
+            ><a
+              v-if="!item.paused"
+              class="btn subtle"
+              :href="item.url + '?format=wg&node=' + node"
               >WireGuard .conf ↓</a
             >
             <button @click="device('rotate', item.id)">

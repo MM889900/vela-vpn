@@ -39,3 +39,7 @@
 - 管理 GET /api/admin?page=1&search=，写入 POST /api/admin/{settings,plan,archive,node,node-key,delete-node,ban,grant,suspend,rotate,cancel,refund,payout,reveal}。所有写操作均通过服务端管理员角色校验。
 
 浏览器写接口要求同源 Origin 与 JSON。公开回调使用独立签名，节点使用独立凭证。具体输入与输出见服务端源码及 tests/contract.mjs。
+
+## Windows 客户端与支持中心更新
+
+通过正式版构建、MySQL 8.4 三项迁移和模型差异检查、工单隔离及角色变更、设备暂停恢复、节点负载和桌面配置接口测试。浏览器覆盖 390 / 1366 宽度、下载切换、工单收发与套餐周期切换。Windows 程序在 Linux 上使用 Mono 编译为 x64 PE，运行了 JSON 解析、配置校验、握手时间、设备修订和套餐状态测试。Windows 原生安装、系统服务、真实出口及异常断开恢复仍待实机验证。尚未进行代码签名。

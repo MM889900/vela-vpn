@@ -61,6 +61,7 @@ export async function devices(
     await lockMember(t, memberId);
     const access = await t.access.findUnique({ where: { memberId } });
     if (!access) fail("请先购买套餐");
+    let createdId: number | undefined;
     if (action === "add") {
       const { name } = z
         .object({ name: z.string().trim().min(1).max(40) })
@@ -71,6 +72,7 @@ export async function devices(
       const d = await t.device.create({
         data: { memberId, name, ...newDevice() },
       });
+      createdId = d.id;
       if (d.id >= 1048574) fail("地址池已满", 503);
     } else if (action === "rotate-all") {
       const rows = await t.device.findMany({ where: { memberId } });
@@ -84,13 +86,16 @@ export async function devices(
         .object({ deviceId: z.number().int().positive() })
         .parse(body);
       const where = { id: deviceId, memberId };
-      if (action === "remove") await t.device.delete({ where });
+      if (action === "pause") {
+        const { paused } = z.object({ paused: z.boolean() }).parse(body);
+        await t.device.update({ where, data: { paused, seen: null } });
+      } else if (action === "remove") await t.device.delete({ where });
       else if (action === "rotate")
         await t.device.update({ where, data: { ...newDevice(), seen: null } });
       else fail("未知设备操作");
     }
     await audit(t, actor, "device_" + action, memberId);
-    return { ok: true };
+    return { ok: true, deviceId: createdId };
   });
 }
 export const online = () => ({ live: true, seen: { gte: later(-90) } });
@@ -99,7 +104,7 @@ export async function subscription(e: H3Event, secret: string) {
     where: { tokenHash: hash(secret) },
     include: { access: { include: { member: true } } },
   });
-  if (!d || d.access.member.banned || !accessible(d.access))
+  if (!d || d.paused || d.access.member.banned || !accessible(d.access))
     fail("订阅已失效或用量已达上限", 403);
   const nodes = await db.gateway.findMany({
     where: { ...online(), tier: { lte: d.access.tier } },
@@ -170,6 +175,8 @@ PersistentKeepalive = 25
   });
 }
 const report = z.object({
+  load1: z.number().min(0).max(1000000).optional(),
+  cores: z.number().int().min(1).max(65536).optional(),
   batch: z.string().uuid(),
   samples: z
     .array(
@@ -188,7 +195,7 @@ export async function sync(e: H3Event, body: unknown) {
     where: { secretHash: hash(bearer.slice(7)) },
   });
   if (!g) fail("节点密钥不正确", 401);
-  const { batch, samples } = report.parse(body);
+  const { batch, samples, load1, cores } = report.parse(body);
   // 批号和用量同一事务落库，断线后重传不会重复扣流量。
   await tx(async (t) => {
     await t.$queryRaw`SELECT id FROM Gateway WHERE id=${g.id} FOR UPDATE`;
@@ -211,7 +218,7 @@ export async function sync(e: H3Event, body: unknown) {
               where: { memberId: d.memberId },
               data: { used: { increment: BigInt(s.bytes) } },
             });
-          if (s.online)
+          if (s.online && !d.paused)
             await t.device.updateMany({
               where: { id: d.id, publicKey: s.key },
               data: { seen: now() },
@@ -220,11 +227,15 @@ export async function sync(e: H3Event, body: unknown) {
       }
       await t.report.create({ data: { gatewayId: g.id, batch } });
     }
-    await t.gateway.update({ where: { id: g.id }, data: { seen: now() } });
+    await t.gateway.update({
+      where: { id: g.id },
+      data: { seen: now(), load1: load1 ?? null, cores: cores ?? null },
+    });
   });
   const list = g.live
     ? await db.device.findMany({
         where: {
+          paused: false,
           access: {
             tier: { gte: g.tier },
             suspended: false,
@@ -240,5 +251,56 @@ export async function sync(e: H3Event, body: unknown) {
     peers: list
       .filter((d) => d.access.used < d.access.quota)
       .map((d) => ({ key: d.publicKey, ip: address(d.id) })),
+  };
+}
+
+// Desktop clients receive typed values only. A remote server cannot supply shell hooks.
+export async function desktop(memberId: string, body?: unknown) {
+  const a = await db.access.findUnique({
+    where: { memberId },
+    include: { devices: true },
+  });
+  if (!a || !accessible(a)) fail("套餐无效、已到期或流量已用完", 403);
+  const where = { ...online(), tier: { lte: a.tier } };
+  if (body === undefined) {
+    const nodes = await db.gateway.findMany({
+      where,
+      select: { id: true, name: true, host: true, port: true, publicKey: true },
+      orderBy: { name: "asc" },
+    });
+    return {
+      title: a.title,
+      until: a.until.toISOString(),
+      used: String(a.used),
+      quota: String(a.quota),
+      slots: a.slots,
+      devices: a.devices.map((d) => ({
+        id: d.id,
+        name: d.name,
+        paused: d.paused,
+        revision: hash(d.publicKey),
+      })),
+      nodes,
+    };
+  }
+  const input = z
+    .object({
+      deviceId: z.number().int().positive(),
+      nodeId: z.string().cuid(),
+    })
+    .parse(body);
+  const d = a.devices.find((v) => v.id === input.deviceId && !v.paused);
+  if (!d) fail("设备不存在或已暂停", 403);
+  const g = await db.gateway.findFirst({
+    where: { ...where, id: input.nodeId },
+  });
+  if (!g) fail("没有可用节点", 409);
+  return {
+    address: address(d.id),
+    privateKey: credentials(d.nonce).privateKey,
+    publicKey: g.publicKey,
+    host: g.host,
+    port: g.port,
+    revision: hash(d.publicKey),
   };
 }

@@ -10,6 +10,7 @@ datasource db {
 enum Role {
   MEMBER
   ADMIN
+  SUPPORT
 }
 
 enum Purpose {
@@ -59,6 +60,7 @@ model Member {
   payouts    Payout[]
   access     Access?
   actions    Audit[]
+  tickets    Ticket[]
 
   @@index([sponsorId, joined])
 }
@@ -200,6 +202,7 @@ model Access {
 
 /// 使用自增地址编号分配 10.96.0.0/12 中的独立隧道地址。
 model Device {
+  paused    Boolean   @default(false)
   id        Int       @id @default(autoincrement())
   memberId  String
   access    Access    @relation(fields: [memberId], references: [memberId], onDelete: Cascade)
@@ -214,6 +217,8 @@ model Device {
 }
 
 model Gateway {
+  load1      Float?
+  cores      Int?
   id         String    @id @default(cuid())
   name       String
   host       String
@@ -239,6 +244,7 @@ model Report {
 }
 
 model Settings {
+  logo    String  @default("")
   id      Int     @id @default(1)
   brand   String  @default("帆行 Vela")
   support String  @default("")
@@ -272,4 +278,17 @@ model GatewayInvite {
 
   @@unique([host, port])
   @@index([expiresAt])
+}
+
+model Ticket {
+  id       String    @id @default(cuid())
+  memberId String
+  member   Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  text     String    @db.Text
+  reply    String?   @db.Text
+  created  DateTime  @default(now())
+  answered DateTime?
+
+  @@index([memberId, created])
+  @@index([answered, created])
 }

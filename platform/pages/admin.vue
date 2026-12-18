@@ -7,6 +7,14 @@ const p = usePortal(),
   i = ref(0),
   edit = ref<any>(),
   sensitive = ref("");
+const warnings = computed(
+  () =>
+    a.value?.nodes.filter(
+      (v: any) =>
+        v.live &&
+        ((v.seen && !v.online) || (v.online && v.cores && v.load1 >= v.cores)),
+    ) || [],
+);
 const sections = [
   "数据看板",
   "用户与订阅",
@@ -17,6 +25,7 @@ const sections = [
   "节点管理",
   "系统与支付",
   "操作日志",
+  "客服工单",
 ];
 const labels: Record<string, string> = {
   title: "套餐名称",
@@ -33,6 +42,7 @@ const labels: Record<string, string> = {
   port: "UDP 端口",
   publicKey: "WireGuard 公钥",
   brand: "站点名称",
+  logo: "Logo 路径（例如 /images/logo.png）",
   support: "客服联系方式",
   banner: "公告",
   usdt: "开启 USDT",
@@ -55,7 +65,16 @@ const fields = computed(() =>
       ]
     : i.value === 6
       ? ["name", "host", "port", "publicKey", "tier", "live"]
-      : ["brand", "support", "banner", "usdFen", "usdt", "alipay", "wechat"],
+      : [
+          "brand",
+          "logo",
+          "support",
+          "banner",
+          "usdFen",
+          "usdt",
+          "alipay",
+          "wechat",
+        ],
 );
 async function load() {
   a.value = await p.api(
@@ -148,7 +167,7 @@ function transfer(op: string, id: string) {
 <template>
   <main class="wrap dashboard" v-if="a">
     <aside>
-      <p class="kicker">ADMIN</p>
+      <p class="kicker">超级管理员</p>
       <button
         v-for="(v, j) in sections"
         :key="j"
@@ -178,6 +197,42 @@ function transfer(op: string, id: string) {
         {{ sensitive }}
         <button class="btn small" @click="sensitive = ''">隐藏</button>
       </div>
+      <Tickets v-if="i === 9" staff />
+      <template v-if="i === 0">
+        <article class="fleet">
+          <div>
+            <p class="kicker">GATEWAYS　/　节点网络</p>
+            <h2>
+              {{ a.nodes.filter((n: any) => n.online).length }}
+              <span>/ {{ a.nodes.length }} 个节点在线</span>
+            </h2>
+            <p>
+              近三分钟活跃 {{ a.stats.recentUsers }} 人 ·
+              {{ a.stats.recentDevices }} 台设备
+            </p>
+          </div>
+          <button class="btn lime" @click="go(6)">管理节点 ↗</button>
+        </article>
+        <div class="duo">
+          <button class="box text-left" @click="go(9)">
+            待处理工单 <b>{{ a.stats.openTickets }}</b
+            >　→
+          </button>
+          <button class="box text-left" @click="go(5)">
+            待审核提现 <b>{{ a.stats.pendingPayouts }}</b
+            >　→
+          </button>
+        </div>
+        <div v-if="warnings.length" class="box text-amber-900" role="status">
+          <h3>节点提醒</h3>
+          <p v-for="v of warnings" :key="v.id">
+            {{ v.name }} ·
+            {{
+              v.online ? "一分钟平均负载达到或超过核心数" : "超过 90 秒未同步"
+            }}
+          </p>
+        </div>
+      </template>
       <div class="metric" v-if="i === 0">
         <article
           v-for="(v, k) in {
@@ -195,7 +250,15 @@ function transfer(op: string, id: string) {
       </div>
       <template v-if="i === 1"
         ><article v-for="u in a.users" :key="u.id" class="box">
-          <b>{{ u.email }}</b> · {{ u.role }} ·
+          <b>{{ u.email }}</b> ·
+          {{
+            u.role === "ADMIN"
+              ? "超级管理员"
+              : u.role === "SUPPORT"
+                ? "客服管理员"
+                : "用户"
+          }}
+          ·
           {{ u.banned ? "已封禁" : u.verified ? "已验证" : "未验证" }}
           <p class="quiet">{{ u.id }} / {{ date(u.joined) }}</p>
           <p v-if="u.access">
@@ -203,6 +266,21 @@ function transfer(op: string, id: string) {
             {{ gb(u.access.quota) }} · {{ date(u.access.until) }} 到期
           </p>
           <div class="actions">
+            <button
+              v-if="u.role !== 'ADMIN' && u.verified && !u.banned"
+              @click="
+                action(
+                  'staff',
+                  {
+                    id: u.id,
+                    role: u.role === 'SUPPORT' ? 'MEMBER' : 'SUPPORT',
+                  },
+                  '变更客服权限会使该账号退出。客服可查看和回复全部工单，确认继续？',
+                )
+              "
+            >
+              {{ u.role === "SUPPORT" ? "移除客服权限" : "设为客服管理员" }}
+            </button>
             <button
               v-if="u.role === 'MEMBER'"
               @click="
@@ -286,7 +364,9 @@ function transfer(op: string, id: string) {
               <input
                 v-else-if="typeof edit[f] !== 'boolean'"
                 v-model="edit[f]"
-                :required="!['support', 'summary', 'banner'].includes(f)"
+                :required="
+                  !['support', 'summary', 'banner', 'logo'].includes(f)
+                "
               />
             </label>
           </div>
@@ -319,7 +399,14 @@ function transfer(op: string, id: string) {
             }}<small>{{
               i === 2
                 ? money(v.monthly) + " / 月 · " + v.gib + " GiB"
-                : v.host + ":" + v.port + " · 最近同步 " + date(v.seen)
+                : v.host +
+                  ":" +
+                  v.port +
+                  " · 最近同步 " +
+                  date(v.seen) +
+                  (v.cores
+                    ? " · 1 分钟负载 " + v.load1 + " / " + v.cores + " 核"
+                    : " · 暂无负载数据")
             }}</small>
           </div>
           <div class="actions">

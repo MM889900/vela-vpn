@@ -160,3 +160,12 @@ node --env-file=.env tests/enrollment.mjs
 ## 开源
 
 项目原创代码使用 MIT 协议，见 LICENSE。项目名为暂定名，开源和品牌发布前核对名称、商标与权利人。外部软件、支付服务、客户端和依赖各自的许可及服务条款独立适用。依赖版本与许可清单在 docs/DEPENDENCIES.md。不得将 .env、日志、用户记录、订阅链接、私钥、构建缓存或商户凭据上传到公共仓库。
+
+## 管理、客服和 Windows 连接
+
+升级前备份数据库及环境密钥，随后在 platform 目录执行 `docker compose up -d --build` 并确认 init 迁移成功。本次迁移保留既有 ADMIN 的超级管理员权限，新增 SUPPORT 客服管理员。不要直接修改数据库角色。旧节点仍可同步。要显示一分钟负载和 CPU 核心数，需以新版本更新节点的 agent.py 并重启 vela-agent。旧客户端未上报时显示暂无数据。
+
+- 超级管理员在「用户与订阅」可授予或撤销已验证账号的客服权限，变更后需重新登录。客服仅能从 /support 查看及回复工单，无权调用管理员接口。请告知用户不要在工单发送密钥或订阅链接。工单以明文存储。
+- 管理首页展示最近三分钟活跃设备及去重账号、节点心跳和待办。负载不等于 CPU 百分比。告警只显示在管理页面，未配置站外推送。站点 Logo 可放在 public/images 下，重新构建后在系统设置填写 /images/logo.png 等本地路径。
+- 用户中心的设备授权开关调用 POST /api/device/pause，暂停后禁止获取配置，在线节点在下一轮成功同步时撤销相应公钥。GET /api/desktop 读取本账号的套餐、设备及可选节点，POST /api/desktop/profile 按登录账号、设备、节点等级、用量和状态校验后提供结构化配置。请勿记录接口响应、Cookie 或私钥。
+- 详见 [Windows 测试客户端](../windows-client/README.md)。官网 Windows 下载入口默认展示源码。仅在自行测试并签名后，将 NUXT_PUBLIC_WINDOWS_URL 设置成受信任的 HTTPS 安装包地址，或把文件放入 public/downloads 并配置 /downloads/文件名，重新构建部署。其他系统继续使用官方 WireGuard。

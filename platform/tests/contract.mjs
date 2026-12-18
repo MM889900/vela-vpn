@@ -156,6 +156,38 @@ try {
     "",
     400,
   );
+  const t = await call("tickets/create", { text: "不能上线" }, buyer);
+  await call("tickets/queue", null, buyer, 403);
+  assert.equal((await call("tickets/mine", null, first)).length, 0);
+  await call(
+    "admin/staff",
+    {
+      id:
+        u.user.id ||
+        (await db.member.findUnique({ where: { email: first } })).id,
+      role: "SUPPORT",
+    },
+    "admin",
+  );
+  await call("user", null, first, 401);
+  await call("auth/login", { email: first, password: pass }, first);
+  assert.equal((await call("tickets/queue", null, first))[0].id, t.id);
+  await call("admin", null, first, 403);
+  await call("admin/node-invite", {}, first, 403);
+  await call("tickets/reply", { id: t.id, reply: "收到" }, first);
+  await call("tickets/reply", { id: t.id, reply: "第二次" }, first, 409);
+  assert.equal((await call("tickets/mine", null, buyer))[0].reply, "收到");
+  await call(
+    "admin/staff",
+    {
+      id: (await db.member.findUnique({ where: { email: first } })).id,
+      role: "MEMBER",
+    },
+    "admin",
+  );
+  await call("auth/login", { email: first, password: pass }, first);
+  await call("tickets/queue", null, first, 403);
+  console.log("PASS 客服授权隔离、会话撤销、用户工单隔离和回复防重");
   const old = jar[buyer];
   await call("auth/refresh", {}, buyer);
   await call("auth/refresh", {}, buyer, 401, { Cookie: old });
@@ -216,6 +248,42 @@ try {
   const path = device.url.split("/api/")[1];
   assert.match(await call(path + "?format=wg"), /PrivateKey/);
   assert.equal(JSON.parse(await call(path)).proxies[0].type, "wireguard");
+  const detail = { nodeId: g.id, deviceId: device.id };
+  const profile = await call("desktop/profile", detail, buyer);
+  assert.equal(profile.host, "node.invalid");
+  assert.equal(profile.privateKey.length, 44);
+  assert.equal(
+    (await call("desktop", null, buyer)).devices[0].revision,
+    profile.revision,
+  );
+  await call("desktop/profile", detail, first, 403);
+  await call("device/pause", { deviceId: device.id, paused: true }, buyer);
+  await call("desktop/profile", detail, buyer, 403);
+  await call(path, null, "", 403);
+  assert.equal(
+    (
+      await call(
+        "sync",
+        { batch: randomUUID(), samples: [], load1: 1.4, cores: 2 },
+        "",
+        200,
+        auth,
+      )
+    ).peers.length,
+    0,
+  );
+  assert.equal(
+    (await call("admin/nodes", null, "admin")).nodes.find((x) => x.id === g.id)
+      .cores,
+    2,
+  );
+  await call("device/pause", { deviceId: device.id, paused: false }, buyer);
+  assert.equal(
+    (await call("sync", { batch: randomUUID(), samples: [] }, "", 200, auth))
+      .peers.length,
+    1,
+  );
+  console.log("PASS Windows 配置、暂停及恢复授权、节点负载");
   const batch = {
     batch: randomUUID(),
     samples: [{ key: peer.key, bytes: "12345", online: true }],

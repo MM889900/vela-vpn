@@ -143,6 +143,7 @@ export async function account(m: Member, page: number) {
       devices: access.devices.map((d) => ({
         id: d.id,
         name: d.name,
+        paused: d.paused,
         seen: d.seen,
         url: link(d),
       })),

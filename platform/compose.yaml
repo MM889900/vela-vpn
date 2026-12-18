@@ -44,6 +44,7 @@ services:
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
       DEV_MAIL: ${DEV_MAIL:-false}
+      NUXT_PUBLIC_WINDOWS_URL: ${NUXT_PUBLIC_WINDOWS_URL:-}
       TRUST_EDGE: "true"
       NOW_API_KEY: ${NOW_API_KEY:-}
       NOW_IPN_SECRET: ${NOW_IPN_SECRET:-}

@@ -38,6 +38,15 @@ const gateway = z.object({
   publicKey: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
 });
 const config = z.object({
+  logo: z
+    .union([
+      z.literal(""),
+      z
+        .string()
+        .max(190)
+        .regex(/^\/images\/[a-zA-Z0-9_-]+\.(svg|png|webp)$/),
+    ])
+    .optional(),
   brand: title,
   support: z.string().max(180),
   banner: z.string().max(250),
@@ -82,6 +91,10 @@ export async function report(page: number, search: string) {
     active,
     total,
     paid,
+    recentDevices,
+    recentUsers,
+    openTickets,
+    pendingPayouts,
   ] = await Promise.all([
     db.member.findMany({
       where: { email },
@@ -131,6 +144,17 @@ export async function report(page: number, search: string) {
     }),
     db.sale.count(),
     db.sale.aggregate({ where: { state: "PAID" }, _sum: { totalFen: true } }),
+    db.device.count({ where: { paused: false, seen: { gte: later(-180) } } }),
+    db.member.count({
+      where: {
+        banned: false,
+        access: {
+          devices: { some: { paused: false, seen: { gte: later(-180) } } },
+        },
+      },
+    }),
+    db.ticket.count({ where: { answered: null } }),
+    db.payout.count({ where: { state: "REQUESTED" } }),
   ]);
   return {
     users,
@@ -141,7 +165,16 @@ export async function report(page: number, search: string) {
     payouts,
     logs,
     settings,
-    stats: { members, active, total, paid: paid._sum.totalFen || 0 },
+    stats: {
+      recentDevices,
+      recentUsers,
+      openTickets,
+      pendingPayouts,
+      members,
+      active,
+      total,
+      paid: paid._sum.totalFen || 0,
+    },
     ready: { usdt: providerReady("USDT"), stripe: providerReady("ALIPAY") },
   };
 }
@@ -206,6 +239,27 @@ export async function administer(actor: string, op: string, body: any) {
       case "delete-node":
         await t.gateway.delete({ where: { id: id.parse(key) } });
         break;
+      case "staff": {
+        const user = id.parse(key);
+        const role = z.enum(["SUPPORT", "MEMBER"]).parse(body.role);
+        await lockMember(t, user);
+        const change = await t.member.updateMany({
+          where: {
+            id: user,
+            verified: { not: null },
+            banned: false,
+            role: role === "SUPPORT" ? "MEMBER" : "SUPPORT",
+          },
+          data: { role },
+        });
+        if (!change.count) fail("仅可调整已验证且未被封禁的非超级管理员", 409);
+        await t.login.updateMany({
+          where: { memberId: user },
+          data: { revoked: true },
+        });
+        await audit(t, actor, "role_" + role, user);
+        break;
+      }
       case "ban": {
         const user = id.parse(key);
         await lockMember(t, user);

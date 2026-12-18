@@ -13,7 +13,12 @@ useHead({ title: brand });
     <header>
       <nav class="wrap flex items-center justify-between gap-4">
         <NuxtLink class="brand" to="/"
-          ><svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+          ><img
+            v-if="c?.settings?.logo"
+            :src="c.settings.logo"
+            alt=""
+            class="h-9 w-9 object-contain"
+          /><svg v-else width="34" height="34" viewBox="0 0 36 36" fill="none">
             <rect width="36" height="36" rx="11" fill="#08765d" />
             <path d="M6 12L17 29 30 6 17 19Z" fill="#ceff92" />
             <path d="M6 12L17 19 24 6Z" fill="white" /></svg
@@ -44,6 +49,12 @@ useHead({ title: brand });
             class="btn small"
             to="/admin"
             >管理后台</NuxtLink
+          >
+          <NuxtLink
+            v-if="p.data?.user.role === 'SUPPORT' && route.path === '/account'"
+            to="/support"
+            class="btn small"
+            >客服后台</NuxtLink
           >
           <button
             v-if="p.data && route.path !== '/'"

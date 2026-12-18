@@ -11,7 +11,8 @@ import { site, fail, limit } from "../lib/core";
 import { principal, auth } from "../lib/auth";
 import { purchase, callback } from "../lib/payment";
 import { account, catalog, withdraw } from "../lib/account";
-import { devices, sync, subscription } from "../lib/network";
+import { helpdesk } from "../lib/helpdesk";
+import { desktop, devices, sync, subscription } from "../lib/network";
 import { enroll, installer } from "../lib/enrollment";
 import { administer, report, nodeStatus } from "../lib/admin";
 export default defineEventHandler(async (e) => {
@@ -63,6 +64,12 @@ export default defineEventHandler(async (e) => {
     const route = async () => {
       if (!post && path === "public") return catalog();
       const m = await principal(e);
+      if (area === "tickets") {
+        if (post && action === "create") await limit(e, "ticket:" + m.id, 5);
+        return helpdesk(m, action, post, body, page);
+      }
+      if (!post && path === "desktop") return desktop(m.id);
+      if (post && path === "desktop/profile") return desktop(m.id, body);
       if (!post && path === "user") return account(m, page);
       if (post && path === "order") return purchase(m, body);
       if (post && path === "invite/withdraw") return withdraw(m, body);

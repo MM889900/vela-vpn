@@ -81,6 +81,8 @@ def run():
             # Persist before sending. Reuse the same batch if a response was lost.
             if not state.get("pending"):
                 batch, totals = prepare(state.get("totals", {}), snapshot())
+                if hasattr(os, "getloadavg"):
+                    batch.update(load1=round(os.getloadavg()[0], 2), cores=os.cpu_count() or 1)
                 state = dict(pending=batch, totals=totals)
                 persist(state)
             request = urllib.request.Request(base + "/api/sync",

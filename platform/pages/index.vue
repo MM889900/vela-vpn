@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { usePortal } from "~/stores/portal";
 const p = usePortal();
+const download = useRuntimeConfig().public.windowsUrl;
+const windows = /^(https:\/\/|\/downloads\/)/.test(download)
+  ? download
+  : "https://github.com/MM889900/vela-vpn/tree/main/windows-client";
+const platform = ref("Windows");
+
 const { data: c } = await useFetch<any>("/api/public", { key: "catalog" });
 const faq = computed(() => [
   [
@@ -33,7 +39,7 @@ function choose(a: any, m: number) {
   <main class="wrap">
     <section class="hero">
       <div class="relative z-10">
-        <span class="tag"><i /> WIREGUARD®　/　VPN</span>
+        <span class="tag"><i /> VELA　/　WIREGUARD VPN</span>
         <h1>
           {{ p.t("一键启程，", "Ready to go.") }}<br /><em>{{
             p.t("自在连接。", "Stay connected.")
@@ -48,9 +54,12 @@ function choose(a: any, m: number) {
           }}
         </p>
         <div class="flex gap-3 items-center flex-wrap mt-8">
-          <a class="btn lime" href="#plans"
+          <a class="btn lime" href="#download"
+            >{{ p.t("下载客户端", "Get the app") }}　↓</a
+          >
+          <a class="outline-btn" href="#plans"
             >{{ p.t("查看套餐", "See plans") }}　↗</a
-          ><NuxtLink class="outline-btn" to="/auth"
+          ><NuxtLink class="text-sm" to="/auth"
             >{{ p.t("登录账号", "Sign in") }} →</NuxtLink
           >
         </div>
@@ -181,27 +190,68 @@ function choose(a: any, m: number) {
         </p>
       </div>
     </section>
+    <section class="box mb-16" v-if="c?.nodes?.length">
+      <div class="heading">
+        <h3>{{ p.t("可用节点", "Available gateways") }}</h3>
+        <small class="quiet">{{
+          p.t("最近 90 秒内同步", "Synced in the last 90 seconds")
+        }}</small>
+      </div>
+      <div class="grid sm:grid-cols-3 gap-3 mt-5">
+        <div class="gateway-tag" v-for="n in c.nodes" :key="n.id">
+          <i />{{ n.name }} <small>L{{ n.tier }}</small>
+        </div>
+      </div>
+    </section>
     <Plans :plans="c?.plans || []" @choose="choose" />
     <section class="duo my-20">
-      <div id="download">
-        <p class="kicker">CLIENTS</p>
-        <h2>{{ p.t("从你的设备开始", "Get connected") }}</h2>
-        <p class="quiet mb-5">
+      <div id="download" class="box">
+        <p class="kicker">DOWNLOADS</p>
+        <h2>{{ p.t("选择你的设备", "Choose your device") }}</h2>
+        <div class="actions">
+          <button
+            v-for="v in ['Windows', 'macOS', 'Android', 'iOS']"
+            :key="v"
+            class="btn small"
+            :class="{ subtle: v !== platform }"
+            @click="platform = v"
+          >
+            {{ v }}
+          </button>
+        </div>
+        <div class="my-5 space-y-4" v-if="platform === 'Windows'">
+          <h3>Vela Desktop · Windows x64</h3>
+          <p class="quiet">
+            {{
+              p.t(
+                "安装 WireGuard 后启动 Vela，填写本站 HTTPS 地址并登录，选择设备和节点后点击连接。",
+                "Install WireGuard. Open Vela, enter the HTTPS site address, sign in and select a device and gateway.",
+              )
+            }}
+          </p>
+          <a class="btn" :href="windows" rel="noopener" target="_blank"
+            >{{
+              windows === download
+                ? p.t("下载 Windows 版", "Download for Windows")
+                : p.t("获取源码与构建说明", "Source and build guide")
+            }}
+            ↗</a
+          >
+        </div>
+        <p class="quiet my-5" v-else>
           {{
             p.t(
-              "使用 WireGuard 官方客户端导入配置。",
-              "Import your profile in the official WireGuard app.",
+              "在用户中心添加设备并下载配置，然后在 WireGuard 中导入文件并开启连接。",
+              "Add a device in your account, download its configuration and import it into WireGuard.",
             )
           }}
         </p>
         <a
-          v-for="name in ['Windows', 'macOS', 'Android', 'iOS']"
-          :key="name"
-          class="download"
           href="https://www.wireguard.com/install/"
           target="_blank"
           rel="noopener"
-          >{{ name }} ↗</a
+          class="text-emerald-800 font-bold"
+          >{{ platform }} · WireGuard ↗</a
         >
       </div>
       <div id="faq">
