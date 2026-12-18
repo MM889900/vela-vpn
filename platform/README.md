@@ -169,3 +169,23 @@ node --env-file=.env tests/enrollment.mjs
 - 管理首页展示最近三分钟活跃设备及去重账号、节点心跳和待办。负载不等于 CPU 百分比。告警只显示在管理页面，未配置站外推送。站点 Logo 可放在 public/images 下，重新构建后在系统设置填写 /images/logo.png 等本地路径。
 - 用户中心的设备授权开关调用 POST /api/device/pause，暂停后禁止获取配置，在线节点在下一轮成功同步时撤销相应公钥。GET /api/desktop 读取本账号的套餐、设备及可选节点，POST /api/desktop/profile 按登录账号、设备、节点等级、用量和状态校验后提供结构化配置。请勿记录接口响应、Cookie 或私钥。
 - 详见 [Windows 测试客户端](../windows-client/README.md)。官网 Windows 下载入口默认展示源码。仅在自行测试并签名后，将 NUXT_PUBLIC_WINDOWS_URL 设置成受信任的 HTTPS 安装包地址，或把文件放入 public/downloads 并配置 /downloads/文件名，重新构建部署。其他系统继续使用官方 WireGuard。
+
+## 小内存独立主站首次部署
+
+仅用于低负载试运行。建议 Ubuntu 24.04 x64、约 1 GiB RAM、2 GiB Swap、至少 8 GiB 可用硬盘。先安装 Docker Engine、Compose v2、Buildx、curl 和 Git。准备专用域名并指向本机，检查没有残留的 AAAA 记录，放行 TCP 80 和 443。请使用已审核版本，在 platform 目录以 root 执行下列命令，替换示例域名和公网地址。
+
+```bash
+bash lite.sh check vpn.example.com 192.0.2.10
+bash lite.sh install vpn.example.com 192.0.2.10
+```
+
+check 只检查本机条件，不能证明外部访问正常。install 会询问邮箱，生成 .env，依次构建、迁移、初始化和启动，然后从本机验证 HTTPS。它保留已有的 .env，不能用来重置密码。安装成功后仅在私密终端查看初始凭据。备份 .env 和数据库，配置 SMTP 后再开放注册。不要把 .env、完整配置或安装凭据粘贴到聊天或工单。
+
+后续维护请在 platform 目录使用两个配置文件。例如查看状态和资源用量：
+
+```bash
+docker compose -f compose.yaml -f compose.lite.yaml ps -a
+docker stats --no-stream
+```
+
+该配置限制数据库连接、缓冲池、Node 堆及容器内存，关闭 MySQL performance_schema 并限制日志大小。构建仍会使用 Swap，可能较慢。小内存方案未在真实 1 GiB 主机上完成压力测试。避免在运行网站的同一台小主机上并行构建或部署网关。

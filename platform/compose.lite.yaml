@@ -1,0 +1,49 @@
+# Overlay for a small test host. Keep the same project and volumes as compose.yaml.
+x-log: &logs
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "3"
+services:
+  db:
+    logging: *logs
+    mem_limit: 400m
+    memswap_limit: 850m
+    command:
+      - --innodb-buffer-pool-size=64M
+      - --innodb-log-buffer-size=8M
+      - --max-connections=30
+      - --table-open-cache=256
+      - --table-definition-cache=400
+      - --temptable-max-ram=16M
+      - --performance-schema=OFF
+      - --mysqlx=OFF
+    healthcheck:
+      timeout: 10s
+      retries: 72
+  init:
+    build: {args: {VELA_BUILD_HEAP: "768"}}
+    logging: *logs
+    mem_limit: 320m
+    memswap_limit: 768m
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
+      DATABASE_URL: "mysql://vela:${MYSQL_PASSWORD:?required}@db:3306/vela?connection_limit=2"
+    command: ["sh", "-ec", "./node_modules/.bin/prisma migrate deploy && node prisma/seed.mjs"]
+  web:
+    build: {args: {VELA_BUILD_HEAP: "768"}}
+    logging: *logs
+    mem_limit: 280m
+    memswap_limit: 600m
+    environment:
+      NODE_OPTIONS: --max-old-space-size=160
+      DATABASE_URL: "mysql://vela:${MYSQL_PASSWORD:?required}@db:3306/vela?connection_limit=3&pool_timeout=15"
+    healthcheck:
+      timeout: 10s
+      retries: 20
+  edge:
+    logging: *logs
+    mem_limit: 80m
+    memswap_limit: 160m
+    environment:
+      GOMEMLIMIT: 48MiB

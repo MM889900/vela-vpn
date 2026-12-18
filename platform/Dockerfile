@@ -3,11 +3,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /srv/vela
 ENV NUXT_TELEMETRY_DISABLED=1
 FROM base AS build
+ARG VELA_BUILD_HEAP=1536
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
-RUN npm ci --ignore-scripts --no-audit --no-fund
+RUN NODE_OPTIONS="--max-old-space-size=${VELA_BUILD_HEAP}" npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
-RUN npm run postinstall && npm run build
+RUN export NODE_OPTIONS="--max-old-space-size=${VELA_BUILD_HEAP}" && npm run postinstall && npm run build
 FROM base AS web
 COPY --from=build --chown=node:node /srv/vela/.output ./.output
 USER node
