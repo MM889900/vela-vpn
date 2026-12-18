@@ -2,6 +2,12 @@
 
 这是自研的 Windows 控制程序，使用 Windows Forms 和 .NET Framework，网络隧道由另行安装的 [WireGuard for Windows](https://www.wireguard.com/install/) 提供。没有内置公共节点或商户密钥，没有捆绑第三方驱动。仅在可信的测试电脑和自己的站点上使用。本次编译件未做 Windows 数字签名，尚未验证真实 Windows 服务、网络切换和公网握手。不要关闭系统防护来运行程序。
 
+## 候选版更新
+
+平台地址默认 https://ios3.cn，可改成自己的 HTTPS 根地址。双击 Install.cmd 后按系统提示授权。启动时如缺少 WireGuard 会提供官方网站入口。勾选记住登录后，用当前 Windows 账户的 DPAPI 加密保存站点和刷新令牌，保存在 HKCU 软件项 VelaDesktop。退出登录会清除记录，普通关闭保留所选会话。公共电脑请勿勾选。
+
+最小化进入托盘，双击图标还原。显示套餐已用比例、握手状态、时长与本次上下行速率。网络异常触发最多五次延迟重连，间隔 5、10、20、40、80 秒。可以取消，授权失效时停止。掉线和重连期间流量可能经普通网络发送。
+
 ## 运行条件
 
 - 64 位 Windows 10 或 11，.NET Framework 4.8，管理员权限。先安装官方 WireGuard x64，确认默认目录中有 wireguard.exe 和 wg.exe。

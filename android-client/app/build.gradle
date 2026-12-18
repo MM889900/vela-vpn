@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' version '8.9.2' }
+android {
+ namespace 'cn.ios3.vela'
+ compileSdk 35
+ defaultConfig {
+   applicationId 'cn.ios3.vela'
+   minSdk 33
+   targetSdk 35
+   versionCode 1
+   versionName '2.0.0-qa'
+ }
+ compileOptions {
+   sourceCompatibility JavaVersion.VERSION_17
+   targetCompatibility JavaVersion.VERSION_17
+ }
+ packaging { jniLibs { useLegacyPackaging true } }
+}
+dependencies { implementation 'com.wireguard.android:tunnel:1.0.20260102' }

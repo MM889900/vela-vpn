@@ -1,3 +1,4 @@
+import { dashboard, operations } from "../lib/operations";
 import { z, ZodError } from "zod";
 import {
   defineEventHandler,
@@ -39,6 +40,14 @@ export default defineEventHandler(async (e) => {
     if (Number(getHeader(e, "content-length")) > max) fail("请求太大", 413);
     const raw = post ? (await readRawBody(e, "utf8")) || "{}" : "{}";
     if (Buffer.byteLength(raw) > max) fail("请求太大", 413);
+    if (path === "payment/epay") {
+      setHeader(e, "Content-Type", "text/plain; charset=utf-8");
+      return await callback(
+        e,
+        action,
+        post ? raw : (e.node.req.url || "").split("?")[1] || "",
+      );
+    }
     if (area === "payment" && post) return await callback(e, action, raw);
     if (post && !getHeader(e, "content-type")?.startsWith("application/json"))
       fail("仅接受 JSON", 415);
@@ -77,6 +86,16 @@ export default defineEventHandler(async (e) => {
         return devices(m.id, m.id, action, body);
       if (area === "admin") {
         if (m.role !== "ADMIN") fail("仅限管理员", 403);
+        if (!post && action === "operations") return dashboard();
+        if (
+          post &&
+          ["epay-save", "epay-remove", "mail-save", "mail-test"].includes(
+            action,
+          )
+        ) {
+          if (action === "mail-test") await limit(e, "smtp:" + m.id, 3, 600);
+          return operations(m.id, m.email, action, body);
+        }
         if (!post && path === "admin/nodes") return nodeStatus();
         if (!post && path === "admin")
           return report(

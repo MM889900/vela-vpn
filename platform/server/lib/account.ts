@@ -35,7 +35,12 @@ export async function catalog() {
           ? settings.alipay
           : settings.wechat),
   );
-  return { settings, channels, plans, nodes };
+  const methods = await db.epay.findMany({
+    where: { live: true, archived: false },
+    select: { id: true, label: true, kind: true, bps: true, fixedFen: true },
+    orderBy: [{ rank: "asc" }, { id: "asc" }],
+  });
+  return { settings, channels, plans, nodes, methods };
 }
 export async function balance(t: Tx, memberId: string) {
   const cutoff = now();

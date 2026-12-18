@@ -1,0 +1,8 @@
+Vela Android QA
+Application source copyright 2026 Vela VPN contributors, MIT.
+The app links WireGuard Android tunnel 1.0.20260102 by the WireGuard authors
+(https://git.zx2c4.com/wireguard-android/), AndroidX Collection and Annotations
+by the Android Open Source Project and Kotlin standard library by JetBrains.
+See the bundled Apache License 2.0. Third party marks remain with their owners.
+Source for WireGuard Go is available at https://git.zx2c4.com/wireguard-go/.
+The native tunnel is an external library, not original Vela code.

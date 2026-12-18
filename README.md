@@ -1,4 +1,8 @@
-# 帆行 Vela VPN
+# 帆行 Vela VPN · 2.0.0-rc.1
+
+[候选版安装、易支付、SMTP、节点与备份手册](platform/docs/RC1.md) · [Android 客户端](android-client/README.md) · [Windows 客户端](windows-client/README.md)
+
+本版新增 EPay 经典协议、加密商户与发信配置、节点指标、财务汇总、定时备份和客户端更新。测试签名、模拟收款和实验环境验证的适用范围见手册。原始项目代码采用 MIT，外部组件按各自许可证分发。
 
 基于 Nuxt 3、Vue、TypeScript、Pinia、Tailwind CSS 和 Prisma 的独立订阅平台。控制端使用 MySQL 8，Linux 节点通过 WireGuard 提供网络连接。客户端使用 WireGuard 或 Mihomo。
 
@@ -20,7 +24,7 @@
 
 ## 平台部署
 
-先阅读 [平台安装说明](platform/README.md) 和 [验证记录](platform/docs/VERIFICATION.md)。从 platform 目录配置独立的数据库、域名、密钥和发件服务。正式渠道的配置与开通规则保留平台原版行为。平台与体验版各自独立，不要复用数据库和环境文件。
+先阅读 [平台安装说明](platform/README.md) 和 [验证记录](platform/docs/VERIFICATION.md)。从 platform 目录配置独立的数据库、域名、密钥和发件服务。易支付由管理员在网页配置。平台与体验版各自独立，不要复用数据库和环境文件。
 
 ## 验证状态
 

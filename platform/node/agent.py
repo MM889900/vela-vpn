@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import time
+import shutil
 import urllib.request
 import uuid
 from pathlib import Path
@@ -42,7 +43,10 @@ def prepare(previous, current):
 
 def persist(state):
     tmp = STATE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state))
+    with tmp.open("w") as out:
+        json.dump(state, out)
+        out.flush()
+        os.fsync(out.fileno())
     tmp.replace(STATE)
 
 
@@ -69,6 +73,24 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError("redirect refused")
 
 
+def metrics():
+    stats = {"agentVersion": "2.0.0"}
+    try:
+        disk = shutil.disk_usage("/")
+        stats["diskPct"] = round(100 * disk.used / disk.total, 1)
+        mem = {line.split(":")[0]: int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()}
+        stats["memoryPct"] = round(100 * (1 - mem["MemAvailable"] / mem["MemTotal"]), 1)
+        ticks = list(map(int, Path("/proc/stat").read_text().splitlines()[0].split()[1:9]))
+        total, idle = sum(ticks), ticks[3] + ticks[4]
+        old_total, old_idle = getattr(metrics, "previous", (total, idle))
+        metrics.previous = total, idle
+        if total > old_total:
+            stats["cpuPct"] = min(100, max(0, round(100 * (1 - (idle-old_idle)/(total-old_total)), 1)))
+    except (OSError, KeyError, ValueError, ZeroDivisionError, IndexError):
+        pass
+    return stats
+
+
 def run():
     base = os.environ["VELA_URL"].rstrip("/")
     if not base.startswith("https://"):
@@ -81,6 +103,7 @@ def run():
             # Persist before sending. Reuse the same batch if a response was lost.
             if not state.get("pending"):
                 batch, totals = prepare(state.get("totals", {}), snapshot())
+                batch.update(metrics())
                 if hasattr(os, "getloadavg"):
                     batch.update(load1=round(os.getloadavg()[0], 2), cores=os.cpu_count() or 1)
                 state = dict(pending=batch, totals=totals)
@@ -94,6 +117,8 @@ def run():
             if result["batch"] != state["pending"]["batch"]:
                 raise ValueError("invalid acknowledgement")
             reconcile(result["peers"])
+            allowed = {row["key"] for row in result["peers"]}
+            state["totals"] = {k:v for k,v in state["totals"].items() if k in allowed}
             state.pop("pending")
             persist(state)
             last_sync = time.monotonic()

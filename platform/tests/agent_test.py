@@ -22,3 +22,7 @@ try:
 except ValueError:
     pass
 print("PASS traffic increments, counter reset, peer removal, peer addition, address validation")
+m = agent.metrics()
+assert m["agentVersion"] == "2.0.0"
+assert all(0 <= m[k] <= 100 for k in ("memoryPct","diskPct") if k in m)
+print("PASS node resource metrics")

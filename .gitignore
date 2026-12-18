@@ -18,3 +18,12 @@ data/
 backup-*/
 .DS_Store
 Thumbs.db
+.gradle/
+.idea/
+local.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+android-client/**/build/
+windows-client/*.exe

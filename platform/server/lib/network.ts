@@ -174,7 +174,12 @@ PersistentKeepalive = 25
     rules: ["MATCH,Vela"],
   });
 }
+const percentage = z.number().min(0).max(100).optional();
 const report = z.object({
+  memoryPct: percentage,
+  diskPct: percentage,
+  cpuPct: percentage,
+  agentVersion: z.string().max(32).optional(),
   load1: z.number().min(0).max(1000000).optional(),
   cores: z.number().int().min(1).max(65536).optional(),
   batch: z.string().uuid(),
@@ -195,10 +200,25 @@ export async function sync(e: H3Event, body: unknown) {
     where: { secretHash: hash(bearer.slice(7)) },
   });
   if (!g) fail("节点密钥不正确", 401);
-  const { batch, samples, load1, cores } = report.parse(body);
+  const {
+    batch,
+    samples,
+    load1,
+    cores,
+    memoryPct,
+    diskPct,
+    cpuPct,
+    agentVersion,
+  } = report.parse(body);
+  if (new Set(samples.map((x) => x.key)).size !== samples.length)
+    fail("重复设备记录");
   // 批号和用量同一事务落库，断线后重传不会重复扣流量。
   await tx(async (t) => {
     await t.$queryRaw`SELECT id FROM Gateway WHERE id=${g.id} FOR UPDATE`;
+    const gateway = await t.gateway.findUniqueOrThrow({ where: { id: g.id } });
+    if (gateway.secretHash !== g.secretHash) fail("节点凭证已失效", 401);
+    let total = BigInt(0),
+      activePeers = 0;
     if (
       !(await t.report.findUnique({
         where: { gatewayId_batch: { gatewayId: g.id, batch } },
@@ -207,12 +227,17 @@ export async function sync(e: H3Event, body: unknown) {
       if (samples.length) {
         const data = new Map(samples.map((x) => [x.key, x]));
         const list = await t.device.findMany({
-          where: { publicKey: { in: [...data.keys()] } },
+          where: {
+            publicKey: { in: [...data.keys()] },
+            access: { tier: { gte: gateway.tier } },
+          },
           orderBy: { memberId: "asc" },
         });
         for (const d of list) {
           const s = data.get(d.publicKey);
           if (!s) continue;
+          total += BigInt(s.bytes);
+          if (s.online && !d.paused && gateway.live) activePeers++;
           if (s.bytes !== "0")
             await t.access.update({
               where: { memberId: d.memberId },
@@ -225,19 +250,34 @@ export async function sync(e: H3Event, body: unknown) {
             });
         }
       }
+      await t.gateway.update({
+        where: { id: g.id },
+        data: { activePeers, totalBytes: { increment: total } },
+      });
       await t.report.create({ data: { gatewayId: g.id, batch } });
     }
     await t.gateway.update({
       where: { id: g.id },
-      data: { seen: now(), load1: load1 ?? null, cores: cores ?? null },
+      data: {
+        memoryPct,
+        diskPct,
+        cpuPct,
+        agentVersion,
+        seen: now(),
+        load1: load1 ?? null,
+        cores: cores ?? null,
+      },
     });
   });
-  const list = g.live
+  const current = await db.gateway.findUniqueOrThrow({
+    where: { id: g.id, secretHash: g.secretHash },
+  });
+  const list = current.live
     ? await db.device.findMany({
         where: {
           paused: false,
           access: {
-            tier: { gte: g.tier },
+            tier: { gte: current.tier },
             suspended: false,
             until: { gt: now() },
             member: { banned: false },

@@ -23,9 +23,12 @@ const sections = [
   "邀请佣金",
   "提现审核",
   "节点管理",
-  "系统与支付",
+  "系统设置",
   "操作日志",
   "客服工单",
+  "支付管理",
+  "邮件设置",
+  "财务统计",
 ];
 const labels: Record<string, string> = {
   title: "套餐名称",
@@ -45,9 +48,9 @@ const labels: Record<string, string> = {
   logo: "Logo 路径（例如 /images/logo.png）",
   support: "客服联系方式",
   banner: "公告",
-  usdt: "开启 USDT",
-  alipay: "开启支付宝",
-  wechat: "开启微信支付",
+  usdt: "NOWPayments USDT",
+  alipay: "Stripe 支付宝",
+  wechat: "Stripe 微信支付",
   usdFen: "每美元折合人民币分",
 };
 const fields = computed(() =>
@@ -76,7 +79,9 @@ const fields = computed(() =>
           "wechat",
         ],
 );
+const version = ref(0);
 async function load() {
+  version.value++;
   a.value = await p.api(
     "admin?page=" + page.value + "&search=" + encodeURIComponent(q.value),
   );
@@ -197,7 +202,10 @@ function transfer(op: string, id: string) {
         {{ sensitive }}
         <button class="btn small" @click="sensitive = ''">隐藏</button>
       </div>
-      <Tickets v-if="i === 9" staff />
+      <Operations v-if="i >= 10" :key="i + '@' + version" :tab="i" /><Tickets
+        v-if="i === 9"
+        staff
+      />
       <template v-if="i === 0">
         <article class="fleet">
           <div>
@@ -408,6 +416,15 @@ function transfer(op: string, id: string) {
                     ? " · 1 分钟负载 " + v.load1 + " / " + v.cores + " 核"
                     : " · 暂无负载数据")
             }}</small>
+            <small v-if="i === 6"
+              >Agent {{ v.agentVersion || "—" }} · 近期握手
+              {{ v.online ? v.activePeers : "—" }} 台 · 累计上报
+              {{ (Number(v.totalBytes) / 1073741824).toFixed(3) }} GiB</small
+            >
+            <small v-if="i === 6 && v.online"
+              >CPU {{ v.cpuPct ?? "—" }}% · 内存 {{ v.memoryPct ?? "—" }}% ·
+              磁盘 {{ v.diskPct ?? "—" }}%</small
+            >
           </div>
           <div class="actions">
             <button @click="startEdit(v)">编辑</button
@@ -437,7 +454,8 @@ function transfer(op: string, id: string) {
         ><div class="row" v-for="o in a.orders" :key="o.id">
           <div>
             {{ o.member.email }} · {{ o.title }} · {{ money(o.totalFen) }} ·
-            {{ status(o.channel) }} · {{ status(o.state)
+            {{ o.epayId ? "EPay · " : "" }}{{ status(o.channel) }} ·
+            {{ status(o.state)
             }}<small
               >{{ o.id }} / {{ date(o.created) }} /
               {{ o.receipt?.transactionId }}</small

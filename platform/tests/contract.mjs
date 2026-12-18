@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomUUID, createHmac, randomBytes } from "node:crypto";
+import { randomUUID, createHash, createHmac, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 import { PrismaClient } from "@prisma/client";
@@ -286,10 +286,20 @@ try {
   console.log("PASS Windows 配置、暂停及恢复授权、节点负载");
   const batch = {
     batch: randomUUID(),
+    memoryPct: 32,
+    diskPct: 14,
+    cpuPct: 37,
+    agentVersion: "2.0.0",
     samples: [{ key: peer.key, bytes: "12345", online: true }],
   };
   await call("sync", batch, "", 200, auth);
   await call("sync", batch, "", 200, auth);
+  const health = (await call("admin/nodes", null, "admin")).nodes.find(
+    (x) => x.id === g.id,
+  );
+  assert.equal(health.totalBytes, "12345");
+  assert.equal(health.activePeers, 1);
+  assert.equal(health.cpuPct, 37);
   assert.equal((await call("user", null, buyer)).access.used, "12345");
   await call("device/rotate", { deviceId: device.id }, buyer);
   await call(path, null, "", 403);
@@ -359,6 +369,116 @@ try {
   console.log(
     "PASS 拒绝同邮箱别名自邀、仅一级返佣、密码重置撤销会话、到期移除节点设备",
   );
+  await call("admin/operations", null, buyer, 403);
+  for (const kind of ["alipay", "wxpay"]) {
+    const key = randomBytes(16).toString("hex");
+    const cfg = {
+      kind,
+      pid: "12345",
+      key,
+      live: true,
+      gateway: "https://merchant.example.test/",
+      rank: 1,
+      bps: 125,
+      fixedFen: 7,
+      label: "test",
+    };
+    const { id } = await call("admin/epay-save", cfg, "admin");
+    const payload = {
+      ...ask,
+      channel: kind === "alipay" ? "ALIPAY" : "WECHAT",
+      epayId: id,
+      requestId: randomUUID(),
+    };
+    const s = await call("order", payload, sub);
+    const link = new URL(s.payUrl);
+    assert.equal(link.pathname, "/submit.php");
+    assert.equal(
+      s.totalFen,
+      plan.monthly + Math.round(plan.monthly * 0.0125) + 7,
+    );
+    function signed(v) {
+      const q = Object.keys(v)
+        .sort()
+        .map((k) => k + "=" + v[k])
+        .join("&");
+      return createHash("md5")
+        .update(q + key)
+        .digest("hex");
+    }
+    const { sign, sign_type, ...fields } = Object.fromEntries(
+      link.searchParams,
+    );
+    assert.equal(sign, signed(fields));
+    const revised = await call(
+      "admin/epay-save",
+      { ...cfg, id, key: randomBytes(16).toString("hex") },
+      "admin",
+    );
+    const notify = async (money, expected, bad = false, post = false) => {
+      const v = {
+        type: kind,
+        pid: cfg.pid,
+        out_trade_no: s.id,
+        trade_no: "txn_" + s.id,
+        money,
+        trade_status: "TRADE_SUCCESS",
+      };
+      const q = new URLSearchParams({
+        ...v,
+        sign_type: "MD5",
+        sign: bad ? "bad" : signed(v),
+      });
+      const r = await fetch(
+        ep + "payment/epay" + (post ? "" : "?" + q),
+        post ? { method: "POST", body: q } : {},
+      );
+      assert.equal(r.status, expected);
+      if (expected === 200) assert.equal(await r.text(), "success");
+    };
+    await notify(fields.money, 401, true);
+    await notify("0.01", 409);
+    await Promise.all([
+      notify(fields.money, 200),
+      notify(fields.money, 200, false, true),
+    ]);
+    assert.equal(
+      (await db.sale.findUnique({ where: { id: s.id } })).state,
+      "PAID",
+    );
+    assert.equal(
+      (await db.reward.findUnique({ where: { saleId: s.id } })).fen,
+      Math.floor(plan.monthly * 0.3),
+    );
+    await call("admin/epay-remove", revised, "admin");
+  }
+  const opts = await call("admin/operations", null, "admin");
+  assert.ok(opts.total.fees > 0);
+  assert.equal(opts.channels.length, 0);
+  console.log(
+    "PASS EPay alipay/wxpay GET+POST, signature, amount, fee, rotation, concurrent settlement, commission and finance",
+  );
+  if (process.env.VELA_TEST_CERT) {
+    const cfg = {
+      host: "smtp.vela.test",
+      port: 465,
+      username: "tester",
+      password: "test-mail-only",
+      sender: "test@vela.test",
+      live: true,
+    };
+    await call("admin/mail-save", cfg, "admin");
+    const stored = await db.mailServer.findUniqueOrThrow({ where: { id: 1 } });
+    assert.notEqual(stored.secret, cfg.password);
+    assert.ok(
+      !JSON.stringify(await call("admin/operations", null, "admin")).includes(
+        stored.secret,
+      ),
+    );
+    await call("admin/mail-test", {}, "admin");
+    await db.mailServer.delete({ where: { id: 1 } });
+    console.log("PASS TLS SMTP auth and delivery, encrypted secret, redaction");
+  }
   await call("admin/delete-node", { id: g.id }, "admin");
   await call("admin/settings", cfg, "admin");
 } finally {
