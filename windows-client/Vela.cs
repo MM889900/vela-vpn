@@ -188,6 +188,7 @@ namespace Vela {
         if(!active||busy||checking||profile==null)return;
         checking=true;
         int id=epoch;
+        string disconnectReason=null;
         try{
             var current=profile;
             long start=since;
@@ -214,9 +215,11 @@ namespace Vela {
         }catch(Exception ex){
             if(id!=epoch)return;
             if(ex is Denied || Tunnel.Stamp()-verified>60 || ex is IOException && Tunnel.Stamp()-since>45){
-                await Guard(async delegate{await Disconnect();Note(ex.Message+"，已断开。",true);});
+                disconnectReason=ex.Message;
             }else{duration.Text="连接状态待确认";Note("正在重试验证，持续失败将断开。",true);}
         }finally{checking=false;}
+        if(disconnectReason!=null && id==epoch)
+            await Guard(async delegate{await Disconnect();Note(disconnectReason+"，已断开。",true);});
     }
     [STAThread] static void Main(){
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
