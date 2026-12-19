@@ -145,7 +145,7 @@ jobs:
           mkdir -p /tmp/olvu-support
           javac -encoding UTF-8 -d /tmp/olvu-support app/src/main/java/cn/ios3/vela/MenuPalette.java app/src/main/java/cn/ios3/vela/MobileSupportPolicy.java tests/MobileMenuSupportTest.java
           java -cp /tmp/olvu-support cn.ios3.vela.MobileMenuSupportTest
-      - run: gradle --no-daemon :app:assembleDebug
+      - run: gradle --no-daemon --stacktrace --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4096m :app:assembleDebug
       - name: Verify package, minimum Android API, branded label and signature
         run: |
           set -euo pipefail
@@ -167,3 +167,22 @@ jobs:
           name: OLVU-Android-RC1
           path: android-compat/qa
           retention-days: 14
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.6'
+          cache: false
+      - run: |
+          mkdir source
+          git archive HEAD | tar -xC source
+          cp /usr/share/common-licenses/GPL-3 source/GPL-3.txt
+          go mod download -json github.com/sagernet/sing-box@v1.12.12 > /tmp/mod.json
+          cp -r "$(jq -r .Dir /tmp/mod.json)" source/sing-box-v1.12.12
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OLVU-RC-Source
+          include-hidden-files: true
+          path: source

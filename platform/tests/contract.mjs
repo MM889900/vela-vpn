@@ -251,6 +251,20 @@ try {
   assert.equal(JSON.parse(await call(path)).proxies[0].type, "wireguard");
   const detail = { nodeId: g.id, deviceId: device.id };
   const profile = await call("desktop/profile", { ...detail, meta }, buyer);
+  assert.equal(profile.proxy, undefined);
+  const transport = { vlessPort:24443, ssPort:24444, serverName:"example.invalid",
+    realityKey:"A".repeat(43), shortId:"abcdef0123456789" };
+  const rc = await call("sync",{batch:randomUUID(),transport,samples:[]},"",200,auth);
+  const modern = await call("desktop/profile",detail,buyer);
+  assert.equal(modern.proxy.uuid,rc.peers[0].uuid);
+  assert.equal(modern.proxy.password,rc.peers[0].password);
+  assert.equal(modern.proxy.serverPassword,rc.serverPassword);
+  assert.equal(modern.proxy.ssPort,24444);
+  assert.equal(modern.proxy.vlessPort,24443);
+  assert.equal(modern.revision,profile.revision);
+  assert.ok(!JSON.stringify(await call("desktop",null,buyer)).includes(rc.serverPassword));
+  await call("sync",{batch:randomUUID(),samples:[]},"",200,auth);
+  assert.equal((await call("desktop/profile",detail,buyer)).proxy, undefined);
   const inventory = await call("device/list", null, buyer);
   assert.equal(inventory.deviceManagement, 1);
   assert.equal(inventory.devices.length, 1);
