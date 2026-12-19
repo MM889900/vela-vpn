@@ -44,6 +44,7 @@ public final class MainActivity extends Activity implements Tunnel {
   TextView connection, lineName, quota, memberDetails, homeQuota, traffic, menuEmail, menuPlan, memberEmail;
   LinearLayout routeCards;
   MobileShop shop;
+  MobileSupport support;
   long sampleAt, sampleRx, sampleTx;
   String trafficText="↓ — Mbps    ↑ — Mbps";
   View halo;
@@ -94,10 +95,13 @@ public final class MainActivity extends Activity implements Tunnel {
     return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x173157ce),null,shape(WHITE,radius));
   }
   void menuRow(LinearLayout p,String icon,String label,Runnable action,boolean separate){
+    menuRow(p,icon,label,action,separate,false);
+  }
+  void menuRow(LinearLayout p,String icon,String label,Runnable action,boolean separate,boolean colorful){
     LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(dp(11),dp(10),dp(10),dp(10));row.setMinimumHeight(dp(55));
     row.setBackground(pressable(12));row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->action.run());
-    p.addView(row,new LinearLayout.LayoutParams(-1,-2)); row.addView(new MenuIcon(icon),new LinearLayout.LayoutParams(dp(34),dp(34)));
+    p.addView(row,new LinearLayout.LayoutParams(-1,-2)); row.addView(new MenuIcon(icon,colorful),new LinearLayout.LayoutParams(dp(34),dp(34)));
     TextView text=new TextView(this);text.setText(label);text.setTextSize(16);text.setTextColor(INK);text.setTypeface(MEDIUM);text.setPadding(dp(13),0,0,0);
     row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
     TextView chevron=new TextView(this);chevron.setText("›");chevron.setTextSize(23);chevron.setTextColor(0xff8e99aa);chevron.setGravity(Gravity.CENTER);
@@ -105,21 +109,26 @@ public final class MainActivity extends Activity implements Tunnel {
     if(separate)divider(p);
   }
   final class MenuIcon extends View {
-    final String type;final android.graphics.Paint paint=new android.graphics.Paint(3);
-    MenuIcon(String icon){super(MainActivity.this);type=icon;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+    final String type;final boolean colorful;final android.graphics.Paint paint=new android.graphics.Paint(3);
+    MenuIcon(String icon){this(icon,false);}
+    MenuIcon(String icon,boolean colorful){super(MainActivity.this);type=icon;this.colorful=colorful;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
     void line(android.graphics.Canvas c,float... points){
       android.graphics.Path path=new android.graphics.Path();path.moveTo(points[0],points[1]);for(int i=2;i<points.length;i+=2)path.lineTo(points[i],points[i+1]);c.drawPath(path,paint);
     }
     protected void onDraw(android.graphics.Canvas c){
       super.onDraw(c);c.save();c.scale(getWidth()/34f,getHeight()/34f);
-      paint.setColor(0xffedf2ff);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawRoundRect(0,0,34,34,10,10,paint);
-      paint.setColor(BLUE);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(1.65f);paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+      paint.setColor(MenuPalette.background(type,colorful));paint.setStyle(android.graphics.Paint.Style.FILL);c.drawRoundRect(0,0,34,34,10,10,paint);
+      paint.setColor(MenuPalette.foreground(type,colorful));paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(1.65f);paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
       switch(type){
         case "member":c.drawCircle(17,12,4,paint);c.drawRoundRect(9,19,25,26,3,3,paint);break;
         case "routes":c.drawCircle(17,17,9,paint);c.drawOval(13,8,21,26,paint);line(c,8,17,26,17);break;
         case "devices":c.drawRoundRect(6,9,22,21,2,2,paint);line(c,10,25,17,25);line(c,14,21,14,25);c.drawRoundRect(23,14,28,26,1,1,paint);break;
         case "renew":c.drawRoundRect(7,10,27,24,3,3,paint);line(c,7,15,27,15);line(c,11,20,16,20);break;
         case "orders":c.drawRoundRect(10,7,24,27,2,2,paint);line(c,14,13,20,13);line(c,14,17,20,17);line(c,14,21,19,21);break;
+        case "support":
+          c.drawArc(8,7,26,25,180,180,false,paint);
+          c.drawRoundRect(7,16,11.5f,23,1.8f,1.8f,paint);c.drawRoundRect(22.5f,16,27,23,1.8f,1.8f,paint);
+          line(c,25,23,25,25,19,27,16,27);break;
         case "settings":line(c,8,10,26,10);line(c,8,17,26,17);line(c,8,24,26,24);c.drawCircle(13,10,2.5f,paint);c.drawCircle(21,17,2.5f,paint);c.drawCircle(15,24,2.5f,paint);break;
         default:line(c,7,16,17,8,27,16);line(c,10,15,10,26,24,26,24,15);break;
       }
@@ -128,8 +137,8 @@ public final class MainActivity extends Activity implements Tunnel {
   }
   void screen(String name){
     page=name;
-    LinearLayout[] pages={login,home,menu,routes,member,settings,devicePage,shop.renew,shop.checkout,shop.orders,shop.detail};
-    String[] names={"login","home","menu","routes","member","settings","devices","renew","checkout","orders","order"};
+    LinearLayout[] pages={login,home,menu,routes,member,settings,devicePage,shop.renew,shop.checkout,shop.orders,shop.detail,support.page};
+    String[] names={"login","home","menu","routes","member","settings","devices","renew","checkout","orders","order","support"};
     for(int i=0;i<pages.length;i++)pages[i].setVisibility(name.equals(names[i])?View.VISIBLE:View.GONE);
     boolean signingIn="login".equals(name);
     header.setVisibility(signingIn?View.GONE:View.VISIBLE);
@@ -155,7 +164,7 @@ public final class MainActivity extends Activity implements Tunnel {
       case "menu":screen("home");break;
       case "checkout":screen("renew");break;
       case "order":shop.openOrders(shop.detailPage);break;
-      case "renew":case "orders":case "member":case "devices":case "settings":screen("menu");break;
+      case "renew":case "orders":case "member":case "devices":case "settings":case "support":screen("menu");break;
       default:screen("home");break;
     }
   }
@@ -173,7 +182,7 @@ public final class MainActivity extends Activity implements Tunnel {
     String model=(""+Build.MANUFACTURER+" "+Build.MODEL).replaceAll("[\\p{Cntrl}]","").trim();
     if(model.isEmpty())model="Android";
     if(model.length()>100)model=model.substring(0,100);
-    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-olvu-ui-11");
+    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-olvu-ui-12");
   }
   JSONObject deviceInventory() throws Exception {
     if(account!=null&&account.optInt("deviceManagement")==1)return request("device/list",null);
@@ -355,20 +364,21 @@ public final class MainActivity extends Activity implements Tunnel {
     Button renew=button(top,"续费",()->shop.open());renew.setTextColor(WHITE);renew.setLayoutParams(new LinearLayout.LayoutParams(dp(74),dp(42)));renew.setPadding(0,0,0,0);renew.setMinHeight(0);
     homeQuota=title(m,"剩余流量 —",13);homeQuota.setTextColor(SECONDARY);homeQuota.setPadding(0,dp(7),0,0);
 
-    menu=add(box,new LinearLayout(this));menu.setOrientation(1);menu.setPadding(0,0,0,0);section(menu,"我的 OLVU");
+    menu=add(box,new LinearLayout(this));menu.setOrientation(1);menu.setPadding(0,dp(15),0,0);
     LinearLayout identity=card(menu);identity.setOrientation(0);identity.setGravity(Gravity.CENTER_VERTICAL);identity.setPadding(dp(13),dp(14),dp(10),dp(14));
-    identity.addView(new MenuIcon("member"),new LinearLayout.LayoutParams(dp(44),dp(44)));
+    identity.addView(new MenuIcon("member",true),new LinearLayout.LayoutParams(dp(44),dp(44)));
     LinearLayout profile=new LinearLayout(this);profile.setOrientation(1);profile.setPadding(dp(11),0,dp(8),0);identity.addView(profile,new LinearLayout.LayoutParams(0,-2,1));
     menuEmail=title(profile,"我的账号",16);menuEmail.setTypeface(MEDIUM);menuEmail.setPadding(0,0,0,dp(6));
     menuPlan=title(profile,"会员信息",12);menuPlan.setTextColor(MUTED);menuPlan.setPadding(0,0,0,0);identity.setOnClickListener(v->screen("member"));
     LinearLayout navCard=card(menu);navCard.setPadding(dp(4),dp(5),dp(4),dp(5));
-    menuRow(navCard,"routes","节点线路",()->screen("routes"),true);
-    menuRow(navCard,"renew","套餐续费",()->shop.open(),true);
-    menuRow(navCard,"orders","订单记录",()->shop.openOrders(1),true);
-    menuRow(navCard,"devices","设备管理",this::openDevices,false);
+    menuRow(navCard,"routes","节点线路",()->screen("routes"),true,true);
+    menuRow(navCard,"renew","套餐续费",()->shop.open(),true,true);
+    menuRow(navCard,"orders","订单记录",()->shop.openOrders(1),true,true);
+    menuRow(navCard,"devices","设备管理",this::openDevices,true,true);
+    menuRow(navCard,"support","在线客服",()->support.open(),false,true);
     LinearLayout accountCard=card(menu);accountCard.setPadding(dp(4),dp(5),dp(4),dp(5));
-    menuRow(accountCard,"member","个人中心",()->screen("member"),true);
-    menuRow(accountCard,"settings","软件设置",()->screen("settings"),false);
+    menuRow(accountCard,"member","个人中心",()->screen("member"),true,true);
+    menuRow(accountCard,"settings","软件设置",()->screen("settings"),false,true);
 
     routes=add(box,new LinearLayout(this));routes.setOrientation(1);routes.setPadding(0,0,0,0);section(routes,"节点线路");
     routes.addView(nodes,new LinearLayout.LayoutParams(0,0));nodes.setVisibility(View.GONE);
@@ -396,11 +406,12 @@ public final class MainActivity extends Activity implements Tunnel {
     menuRow(prefs,"member","网页用户中心",this::webAccount,false);
     title(settings,"智能分流按原有 IPv4 规则判断。切换模式前请先断开。",13).setTextColor(MUTED);
     settings.addView(logout,new LinearLayout.LayoutParams(-1,-2));secondary(logout);
-    center(settings,"OLVU 3.0 · UI 11",12).setTextColor(MUTED);
+    center(settings,"OLVU 3.0 · UI 12",12).setTextColor(MUTED);
     devicePage=add(box,new LinearLayout(this));devicePage.setOrientation(1);devicePage.setPadding(0,0,0,0);section(devicePage,"设备管理");
     secondary(button(devicePage,"刷新设备",this::openDevices));
     deviceCards=add(devicePage,new LinearLayout(this));deviceCards.setOrientation(1);deviceCards.setPadding(0,0,0,0);
     shop=new MobileShop(this);
+    support=new MobileSupport(this);
   }
 
   int dp(int n) {
@@ -465,6 +476,7 @@ public final class MainActivity extends Activity implements Tunnel {
     power.setEnabled(signedIn && !busy && (up || nodes.getCount() > 0));
     logout.setEnabled(!busy);
     login.setBusy(busy&&!signedIn&&"login".equals(page));
+    if(support!=null)support.setBusy(busy);
   }
 
   interface Task {
@@ -483,7 +495,7 @@ public final class MainActivity extends Activity implements Tunnel {
           } catch (Exception e) {
             String error=e instanceof Refused ? e.getMessage() : "请求失败，请检查网络、节点和平台地址";
             note(error);
-            ui(()->{if("checkout".equals(page)||"renew".equals(page)||"orders".equals(page)||"order".equals(page))Toast.makeText(this,error,Toast.LENGTH_LONG).show();});
+            ui(()->{if("checkout".equals(page)||"renew".equals(page)||"orders".equals(page)||"order".equals(page)||"support".equals(page))Toast.makeText(this,error,Toast.LENGTH_LONG).show();});
           } finally {
             ui(
                 () -> {
@@ -571,7 +583,7 @@ public final class MainActivity extends Activity implements Tunnel {
                       account = null;bindingKey="";device=0;
                       ui(
                           () -> {
-                            signedIn=false;shop.reset();nodeIds.clear();nodes.setAdapter(null);plan.setText("尚未订阅");quota.setText("—");homeQuota.setText("剩余流量  —");memberDetails.setText("尚未登录");menuEmail.setText("我的账号");memberEmail.setText("我的账号");menuPlan.setText("");screen("login");
+                            signedIn=false;shop.reset();support.reset();nodeIds.clear();nodes.setAdapter(null);plan.setText("尚未订阅");quota.setText("—");homeQuota.setText("剩余流量  —");memberDetails.setText("尚未登录");menuEmail.setText("我的账号");memberEmail.setText("我的账号");menuPlan.setText("");screen("login");
                             note("本机已退出");
                           });
                     }));
@@ -592,6 +604,12 @@ public final class MainActivity extends Activity implements Tunnel {
   }
 
   JSONObject request(String path, JSONObject data) throws Exception {
+    return new JSONObject(requestText(path,data));
+  }
+  JSONArray requestArray(String path) throws Exception {
+    return new JSONArray(requestText(path,null));
+  }
+  private String requestText(String path,JSONObject data) throws Exception {
     URI uri = URI.create(origin + "/api/" + path);
     HttpURLConnection c = (HttpURLConnection) uri.toURL().openConnection();
     try {
@@ -621,7 +639,7 @@ public final class MainActivity extends Activity implements Tunnel {
         retrying = true;
         try {
           request("auth/refresh", new JSONObject());
-          return request(path, data);
+          return requestText(path, data);
         } finally {
           retrying = false;
         }
@@ -635,7 +653,7 @@ public final class MainActivity extends Activity implements Tunnel {
           if (out.size() > 1048576 - n) throw new Refused("平台返回的数据过大");
           out.write(buffer, 0, n);
         }
-        return new JSONObject(new String(out.toByteArray(), UTF_8));
+        return new String(out.toByteArray(), UTF_8);
       }
     } finally {
       c.disconnect();
@@ -905,5 +923,4 @@ public final class MainActivity extends Activity implements Tunnel {
     super.onDestroy();
   }
 }
-
 

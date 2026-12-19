@@ -46,6 +46,8 @@ final class MobileDevicePolicy {
         if ("device/add".equals(path)) return "创建设备";
         if ("desktop/profile".equals(path)) return "获取连接配置";
         if ("order".equals(path)) return "创建订单";
+        if (path.startsWith("tickets/mine")) return "读取工单";
+        if ("tickets/create".equals(path)) return "提交工单";
         if (path.startsWith("user")) return "获取账户信息";
         if ("desktop".equals(path)) return "读取套餐和设备";
         if (path.startsWith("auth/")) return "账号验证";

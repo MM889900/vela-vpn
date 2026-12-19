@@ -50,3 +50,8 @@ Android：同一品牌状态视觉、210 DP 连接区域、紧凑线路与会员
 - White login screen with a centered OLVU brand lockup, outlined labeled fields, clear focused/error states, native password visibility control, and a single primary login button.
 - Keyboard next/done, validation, loading feedback, and platform errors inside the login form. Prevent repeated submission. Password is masked on backgrounding, cleared on successful login/logout, and never persisted by the app.
 - Registration and password-recovery links go directly to their corresponding existing website flows. This is a login UI-only release: authenticated screens, tunnel logic, commerce APIs and production configuration remain unchanged.
+## Android UI 12 — restrained multicolor menu and restored native help desk
+- Remove the redundant “我的 OLVU” heading while keeping the brand lockup. Menus use category-specific subdued accents, light tint backgrounds, consistent line weight and dark labels. Non-menu screens retain their existing brand colors.
+- Restore the user-facing 在线客服 destination. Users can submit a text ticket, refresh and page through their own tickets, and read staff replies and actual server timestamps. This is an asynchronous help desk rather than live agent chat.
+- Keep the draft on uncertain submissions; clear it only after server-confirmed creation. Require 1–1500 characters, avoid asking for credentials, clear private draft/history on logout. Reuse the authenticated bounded HTTPS transport; requests for ticket arrays use the real existing endpoint.
+- Login, tunnel, renewal, device authorization, platform and database configuration unchanged.

@@ -1,4 +1,4 @@
-name: OLVU mobile login QA
+name: OLVU mobile menu and support QA
 on:
   push:
     branches: [feature/olvu-ui-preview]
@@ -72,22 +72,27 @@ jobs:
           mkdir -p /tmp/olvu-commerce
           javac -encoding UTF-8 -d /tmp/olvu-commerce app/src/main/java/cn/ios3/vela/MobileCommercePolicy.java tests/MobileCommercePolicyTest.java
           java -cp /tmp/olvu-commerce cn.ios3.vela.MobileCommercePolicyTest
+      - name: Test category palette and support draft limits
+        run: |
+          mkdir -p /tmp/olvu-support
+          javac -encoding UTF-8 -d /tmp/olvu-support app/src/main/java/cn/ios3/vela/MenuPalette.java app/src/main/java/cn/ios3/vela/MobileSupportPolicy.java tests/MobileMenuSupportTest.java
+          java -cp /tmp/olvu-support cn.ios3.vela.MobileMenuSupportTest
       - run: gradle --no-daemon :app:assembleDebug
       - name: Verify package, minimum Android API, branded label and signature
         run: |
           set -euo pipefail
           mkdir -p qa
-          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-UI-11.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-UI-11.apk | tee qa/metadata.txt
+          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-UI-12.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-UI-12.apk | tee qa/metadata.txt
           grep -F "sdkVersion:'26'" qa/metadata.txt
           grep -F "name='cn.ios3.vela.compat'" qa/metadata.txt
           grep -F "OLVU" qa/metadata.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-UI-11.apk
-          unzip -t qa/OLVU-Android-UI-11.apk
-          (cd qa && sha256sum OLVU-Android-UI-11.apk > SHA256SUMS.txt)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-UI-12.apk
+          unzip -t qa/OLVU-Android-UI-12.apk
+          (cd qa && sha256sum OLVU-Android-UI-12.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: OLVU-Android-UI-11
+          name: OLVU-Android-UI-12
           path: android-compat/qa
           retention-days: 14
   windows:
@@ -120,4 +125,3 @@ jobs:
           name: OLVU-Windows-UI-9
           path: windows-qa
           retention-days: 14
-
