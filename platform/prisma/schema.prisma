@@ -225,6 +225,9 @@ model Device {
 }
 
 model Gateway {
+  protocolPolicy String? @db.Text
+  protocolReport String? @db.Text
+  protocolTotals String? @db.Text
   transport    String?   @db.Text
   activePeers  Int       @default(0)
   totalBytes   BigInt    @default(0) @db.UnsignedBigInt
@@ -283,6 +286,7 @@ model Audit {
 
 // Only redeemed invitations turn into gateways. No placeholder WireGuard keys.
 model GatewayInvite {
+  protocolPolicy String? @db.Text
   id        String   @id @default(cuid())
   name      String
   host      String

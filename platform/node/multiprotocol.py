@@ -11,8 +11,8 @@ def alias(key):
     return hashlib.sha256(key.encode()).hexdigest()
 
 def build(cfg, peers, password):
-    auth=[dict(name=alias(p['key']),uuid=p['uuid'],flow='xtls-rprx-vision') for p in peers]
-    ss=[dict(name=alias(p['key']),password=p['password']) for p in peers]
+    auth=[dict(name='vless-'+alias(p['key']),uuid=p['uuid'],flow='xtls-rprx-vision') for p in peers]
+    ss=[dict(name='ss-'+alias(p['key']),password=p['password']) for p in peers]
     ins=[]
     if cfg['vlessPort']:
         ins.append(dict(type='vless',tag='vision',listen='0.0.0.0',listen_port=cfg['vlessPort'],users=auth,
@@ -24,7 +24,7 @@ def build(cfg, peers, password):
     return dict(log=dict(disabled=True),inbounds=ins,outbounds=[dict(type='direct',tag='exit')],
       route=dict(rules=[dict(action='resolve'),dict(ip_is_private=True,action='reject'),
         dict(ip_cidr=['100.64.0.0/10','169.254.0.0/16','224.0.0.0/4','240.0.0.0/4','0.0.0.0/8'],action='reject')]),
-      experimental=dict(v2ray_api=dict(listen='127.0.0.1:39851',stats=dict(enabled=True,users=[u['name'] for u in auth]))))
+      experimental=dict(v2ray_api=dict(listen='127.0.0.1:39851',stats=dict(enabled=True,users=[u['name'] for u in auth+ss]))))
 
 class Sidecar:
     def __init__(self):
@@ -53,7 +53,7 @@ class Sidecar:
         digest=hashlib.sha256(data).digest()
         if self.digest==digest and self.proc and self.proc.poll() is None:return
         self.stop()
-        self.keys={alias(row['key']):row['key'] for row in rows}
+        self.keys={kind+'-'+alias(row['key']):row['key'] for row in rows for kind in ('ss','vless')}
         self.proc=subprocess.Popen([CORE,'run','-c','stdin'],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         self.proc.stdin.write(data);self.proc.stdin.close()
         self.digest=digest
@@ -64,13 +64,16 @@ class Sidecar:
         for k,v in raw.items():
             parts=k.split('>>>')
             if len(parts)!=4 or parts[0]!='user' or parts[1] not in self.keys:continue
-            key=self.keys[parts[1]]
+            key=parts[1]
             current[key]=current.get(key,0)+int(v)
         merged={s['key']:s for s in batch['samples']}
         for key,n in current.items():
             diff=n-self.last.get(key,0)
             if diff<=0:continue
-            row=merged.setdefault(key,dict(key=key,bytes='0'))
+            kind=key.split('-')[0]
+            batch['managed']['bytes'][kind]=str(int(batch['managed']['bytes'][kind])+diff)
+            peer=self.keys[key]
+            row=merged.setdefault(peer,dict(key=peer,bytes='0'))
             row.update(bytes=str(int(row['bytes'])+diff),online=True)
         batch['samples']=list(merged.values())
         self.last=current

@@ -1,6 +1,8 @@
-import { issue } from "./enrollment";
+import {policy} from "./protocols";
+import { installer,issue } from "./enrollment";
 import { z } from "zod";
 import {
+  site,
   db,
   tx,
   now,
@@ -70,6 +72,13 @@ export async function nodeStatus() {
   return {
     nodes: nodes.map((n) => ({
       ...n,
+      transport: undefined, protocolPolicy:undefined,protocolReport:undefined,protocolTotals:undefined,
+      manager:{
+        desired:n.protocolPolicy?JSON.parse(n.protocolPolicy):null,
+        actual:n.protocolReport?JSON.parse(n.protocolReport):null,
+        totals:n.protocolTotals?JSON.parse(n.protocolTotals):null,
+        ports:n.transport?((r)=>({vless:r.vlessPort,ss:r.ssPort}))(JSON.parse(n.transport)):null
+      },
       online: n.live && !!n.seen && n.seen >= later(-90),
     })),
     invites,
@@ -215,9 +224,35 @@ export async function administer(actor: string, op: string, body: any) {
       case "node-revoke":
         await t.gatewayInvite.delete({ where: { id: id.parse(key) } });
         break;
+      case "agent-upgrade": {
+        const n=await t.gateway.findUniqueOrThrow({where:{id:id.parse(key)}});
+        if (!n.transport || !n.agentVersion?.startsWith("2.1.")) fail("仅支持 2.1 多协议节点");
+        const origin=site();
+        if(!/^https:\/\/[a-zA-Z0-9.-]+(:[0-9]+)?$/.test(origin)) fail("请配置 HTTPS");
+        const digest=hash(await installer());
+        result={command:'( set -eu; umask 077; d=$(mktemp -d); trap \'rm -rf -- "$d"\' EXIT; curl -qfsS -o "$d/install" '+origin+'/api/node-installer; echo "'+digest+'  $d/install" | sha256sum -c -; bash "$d/install" --upgrade )'};
+        break;
+      }
+      case "protocols": {
+        const nodeId=id.parse(key);
+        const cfg=policy.parse(body.config);
+        const node=await t.gateway.findUniqueOrThrow({where:{id:nodeId}});
+        if(!node.protocolReport) fail("请先升级节点 Agent 并等待同步",409);
+        const previous=node.protocolPolicy?JSON.parse(node.protocolPolicy):null;
+        if((previous?.revision||"")!==body.revision) fail("配置已变化，请刷新",409);
+        const duplicate=await t.gateway.findFirst({where:{host:node.host,port:cfg.wgPort,NOT:{id:nodeId}}});
+        if(duplicate) fail("同主机已有该端口",409);
+        const saved=await t.gateway.updateMany({where:{id:nodeId,protocolPolicy:node.protocolPolicy},data:{protocolPolicy:JSON.stringify({...cfg,revision:token()})}});
+        if(!saved.count) fail("配置已变化，请刷新",409);
+        break;
+      }
       case "node": {
         const data = gateway.parse(body);
-        if (key) await t.gateway.update({ where, data });
+        if(key) {
+          const old=await t.gateway.findUniqueOrThrow({where:{id:key}});
+          if ((old.protocolReport||old.protocolPolicy)&&old.port!==data.port) fail("请在协议配置中修改端口");
+          await t.gateway.update({where,data});
+        }
         else {
           const secret = token();
           const n = await t.gateway.create({

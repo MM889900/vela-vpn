@@ -91,6 +91,25 @@ def metrics():
     return stats
 
 
+def defaults(cfg,port):
+    return dict(wg=True,wgPort=port,vless=bool(cfg['vlessPort']),vlessPort=cfg['vlessPort'] or 24443,ss=bool(cfg['ssPort']),ssPort=cfg['ssPort'] or 24444)
+
+def validate(policy):
+    ports=[policy[k+'Port'] for k in ('wg','vless','ss')]
+    if len(set(ports))!=3 or not all(type(v)==int and 1024<=v<=65535 and v!=39851 for v in ports):
+        raise ValueError("port")
+    if not all(type(policy[k])==bool for k in ('wg','vless','ss')) or not any(policy[k] for k in ('wg','vless','ss')):
+        raise ValueError("enabled")
+
+def configure(proxy,policy,peers,password):
+    validate(policy)
+    if int(wg("show",IFACE,"listen-port"))!=policy["wgPort"]:
+        wg("set",IFACE,"listen-port",str(policy["wgPort"]))
+    reconcile(peers if policy["wg"] else [])
+    proxy.cfg.update(vlessPort=policy["vlessPort"] if policy["vless"] else 0,
+                     ssPort=policy["ssPort"] if policy["ss"] else 0)
+    proxy.apply(peers,password)
+
 def run():
     base = os.environ["VELA_URL"].rstrip("/")
     if not base.startswith("https://"):
@@ -102,6 +121,9 @@ def run():
     if Path("/etc/vela-agent/transport.json").exists():
         from multiprotocol import Sidecar
         proxy = Sidecar()
+        applied=defaults(proxy.cfg,int(wg("show",IFACE,"listen-port")))
+        revision=""
+        error="waiting"
     while True:
         try:
             # Persist before sending. Reuse the same batch if a response was lost.
@@ -109,13 +131,20 @@ def run():
                 batch, totals = prepare(state.get("totals", {}), snapshot())
                 batch.update(metrics())
                 if proxy:
-                    batch["agentVersion"]="2.1.0-rc1"
+                    batch["agentVersion"]="2.2.0-rc1"
+                    amount=sum(int(x["bytes"]) for x in batch["samples"])
+                    ready=int(wg("show",IFACE,"listen-port"))==applied["wgPort"]
+                    batch["managed"]=dict(config=applied.copy(),revision=revision,wgReady=ready,
+                        error=error,bytes=dict(wg=str(amount),vless="0",ss="0"))
                     try:
                         proxy.collect(batch)
                     except Exception as exc:
                         print("proxy statistics unavailable",type(exc).__name__,flush=True)
                         proxy.stop()
+                        batch["managed"]["error"]="stats"
                     batch["transport"]=proxy.public()
+                    if error=="" and (applied["ss"] or applied["vless"]) and not (batch["transport"]["vlessPort"] or batch["transport"]["ssPort"]):
+                        batch["managed"]["error"]="core"
                 if hasattr(os, "getloadavg"):
                     batch.update(load1=round(os.getloadavg()[0], 2), cores=os.cpu_count() or 1)
                 state = dict(pending=batch, totals=totals)
@@ -128,12 +157,19 @@ def run():
                 result = json.load(response)
             if result["batch"] != state["pending"]["batch"]:
                 raise ValueError("invalid acknowledgement")
-            reconcile(result["peers"])
-            if proxy:
+            if not proxy:
+                reconcile(result["peers"])
+            else:
                 try:
-                    proxy.apply(result["peers"],result.get("serverPassword"))
+                    target=result.get("policy",applied).copy()
+                    rev=target.pop("revision","")
+                    configure(proxy,target,result["peers"],result.get("serverPassword"))
+                    applied,revision=target,rev
+                    error="" if result["peers"] else "idle"
                 except Exception as exc:
                     proxy.stop()
+                    error="apply"
+                    reconcile([])
                     print("proxy disabled",type(exc).__name__,flush=True)
             allowed = {row["key"] for row in result["peers"]}
             state["totals"] = {k:v for k,v in state["totals"].items() if k in allowed}

@@ -8,7 +8,7 @@ export default defineNuxtConfig({
       {
         baseName: "gateway",
         dir: fileURLToPath(new URL("./node", import.meta.url)),
-        pattern: "{agent.py,enroll.py,setup.sh}",
+        pattern: "{agent.py,enroll.py,setup.sh,multiprotocol.py,enable-proxy.sh,managed.sh}",
       },
     ],
   },

@@ -1,3 +1,4 @@
+import {runtime,aggregate} from "./protocols";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { getHeader, getQuery, setHeader, type H3Event } from "h3";
 import { z } from "zod";
@@ -133,10 +134,10 @@ export async function subscription(e: H3Event, secret: string) {
   });
   if (!d || d.paused || d.access.member.banned || !accessible(d.access))
     fail("订阅已失效或用量已达上限", 403);
-  const nodes = await db.gateway.findMany({
+  const nodes = (await db.gateway.findMany({
     where: { ...online(), tier: { lte: d.access.tier } },
     orderBy: { name: "asc" },
-  });
+  })).filter(n=> !n.protocolReport || (JSON.parse(n.protocolReport).config.wg && JSON.parse(n.protocolReport).wgReady));
   if (!nodes.length) fail("暂无可用节点", 503);
   const q = getQuery(e),
     ip = address(d.id),
@@ -217,6 +218,7 @@ function proxyKeys(g: Gateway,d: Device){
 }
 const serverPassword = (g:Gateway)=>derive("olvu-ss-server:"+g.id).toString("base64");
 const report = z.object({
+  managed: runtime.optional(),
   transport: transports.optional(),
   memoryPct: percentage,
   diskPct: percentage,
@@ -243,6 +245,7 @@ export async function sync(e: H3Event, body: unknown) {
   });
   if (!g) fail("节点密钥不正确", 401);
   const {
+    managed,
     transport,
     batch,
     samples,
@@ -295,13 +298,15 @@ export async function sync(e: H3Event, body: unknown) {
       }
       await t.gateway.update({
         where: { id: g.id },
-        data: { activePeers, totalBytes: { increment: total } },
+        data: { ...(managed ? {protocolTotals:aggregate(gateway.protocolTotals,managed)}:{}),activePeers, totalBytes: { increment: total } },
       });
       await t.report.create({ data: { gatewayId: g.id, batch } });
     }
     await t.gateway.update({
       where: { id: g.id },
       data: {
+        protocolReport: managed && transport ? JSON.stringify(managed) : null,
+        ...(managed && transport && managed.wgReady && gateway.protocolPolicy && JSON.parse(gateway.protocolPolicy).revision===managed.revision && JSON.parse(gateway.protocolPolicy).wgPort===managed.config.wgPort ? {port:managed.config.wgPort}:{}),
         transport: transport ? JSON.stringify(transport) : null,
         memoryPct,
         diskPct,
@@ -332,6 +337,7 @@ export async function sync(e: H3Event, body: unknown) {
     : [];
   return {
     batch,
+    ...(managed && transport && current.protocolPolicy ? {policy:JSON.parse(current.protocolPolicy)}:{}),
     ...(transport ? { serverPassword: serverPassword(current) } : {}),
     peers: list
       .filter((d) => d.access.used < d.access.quota)
