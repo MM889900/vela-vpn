@@ -4,12 +4,13 @@
 <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource OlvuInk}"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
 <Style TargetType="PasswordBox"><Setter Property="Foreground" Value="{DynamicResource OlvuInk}"/><Setter Property="Background" Value="{DynamicResource OlvuSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource OlvuLine}"/></Style>
 <Style TargetType="Button">
-<Setter Property="Background" Value="{DynamicResource OlvuMint}"/><Setter Property="Foreground" Value="{DynamicResource OlvuInk}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="14,10"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="3"/>
+<Setter Property="Background" Value="{DynamicResource OlvuMint}"/><Setter Property="Foreground" Value="{DynamicResource OlvuInk}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="14,10"/><Setter Property="FontWeight" Value="Medium"/><Setter Property="Margin" Value="3"/>
 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
 <Border x:Name="tile" CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
-<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Opacity" Value=".78"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="tile" Property="Opacity" Value=".55"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="tile" Property="Opacity" Value=".45"/></Trigger></ControlTemplate.Triggers>
+<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Opacity" Value=".78"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="tile" Property="Opacity" Value=".55"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="tile" Property="Opacity" Value=".54"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="False"/><Condition Property="Tag" Value="Mode"/></MultiTrigger.Conditions><Setter TargetName="tile" Property="Opacity" Value="1"/></MultiTrigger></ControlTemplate.Triggers>
 </ControlTemplate></Setter.Value></Setter></Style>
 <Style TargetType="TextBox"><Setter Property="Padding" Value="10"/><Setter Property="BorderBrush" Value="{DynamicResource OlvuLine}"/><Setter Property="Background" Value="{DynamicResource OlvuSurface}"/><Setter Property="Foreground" Value="{DynamicResource OlvuInk}"/><Setter Property="Margin" Value="3,7"/></Style>
 </Application.Resources>
 </Application>
+
 

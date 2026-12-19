@@ -20,7 +20,9 @@ public partial class Shell {
  }}
  void Update(){
  var elapsed=TimeSpan.FromSeconds(Math.Max(0,Tunnel.Stamp()-start));var duration=elapsed.Days>0?elapsed.Days+"天 "+elapsed.ToString(@"hh\:mm\:ss"):elapsed.ToString(@"hh\:mm\:ss");
- state.Text=ready?"已连接    "+duration:active?"正在验证握手":next>0?"等待重连 · "+Math.Max(0,next-Tunnel.Stamp())+" 秒":"未连接";
+ state.Text=ready?"已连接":active?"正在验证握手":next>0?"等待重连 · "+Math.Max(0,next-Tunnel.Stamp())+" 秒":"未连接";
+ state.Foreground=ready?StatusGreen:active||next>0?AccentText:Secondary;
+ connectionTime.Text=ready?duration:"";connectionTime.Visibility=ready?Visibility.Visible:Visibility.Collapsed;
  if(!ready)rate.Text=active?"正在建立安全隧道":next>0?"可取消自动重连":"点击按钮连接";else if(sample==0)rate.Text="↓  —  Mbps          ↑  —  Mbps";
  tray.Text=ready?"OLVU · 已连接":active?"OLVU · 等待握手":"OLVU · 未连接";}
  void Routes(){
@@ -35,7 +37,7 @@ public partial class Shell {
  var card=Card(list,true);var row=Add(card,new DockPanel());var key="fav"+n.id;
  var favorite=Click(row,Pref(key,false)?"★":"☆",()=>{Save(key,!Pref(key,false));Draw();});favorite.Background=Mint;favorite.Width=40;favorite.Padding=new Thickness(6,7,6,7);DockPanel.SetDock(favorite,Dock.Right);
  var choice=Click(row,"",()=>{Idle();picked=n.id;Home();});choice.Background=(active?chosen?.id==n.id:picked==n.id)?Mint:Surface;choice.HorizontalContentAlignment=HorizontalAlignment.Stretch;choice.Padding=new Thickness(7,4,7,4);choice.IsEnabled=!active&&next==0;
- var contents=new StackPanel();choice.Content=contents;var name=Add(contents,T(n.name,15,true));name.Margin=new Thickness(0);var latency=Add(contents,T(n.latency<0?"延迟未测":n.latency+" ms",12));latency.Margin=new Thickness(0,3,0,0);
+ var contents=new StackPanel();choice.Content=contents;var name=Add(contents,T(n.name,16,true));name.Margin=new Thickness(0);var latency=Add(contents,T(n.latency<0?"延迟未测":n.latency+" ms",12));latency.Margin=new Thickness(0,3,0,0);
  }
  if(list.Children.Count==0)Add(list,T("没有可用的匹配线路。"));}
  search.TextChanged+=(_,_)=>Draw();Draw();if(active||next>0)Note("切换线路前请先断开连接。");
@@ -108,4 +110,5 @@ public partial class Shell {
  Note(ex.Message);
  }finally{checking=false;}}
 }
+
 

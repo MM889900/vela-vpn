@@ -14,10 +14,12 @@ namespace Vela;
 public partial class Shell:Window {
  const string Site="https://ios3.cn";
  static SolidColorBrush ColorOf(string s)=>(SolidColorBrush)new BrushConverter().ConvertFrom(s);
- static readonly SolidColorBrush Green=ColorOf("#3157CE"),Ink=ColorOf("#141619"),Muted=ColorOf("#626C79"),Paper=ColorOf("#F5F7FA"),Mint=ColorOf("#E4EAFB"),Line=ColorOf("#E1E5EC"),Surface=ColorOf("#FFFFFF"),AccentText=ColorOf("#3157CE"),Halo=ColorOf("#E7EBF1"),Orbit=ColorOf("#D6DFEA");
+ static readonly SolidColorBrush Green=ColorOf("#3157CE"),Ink=ColorOf("#141619"),Muted=ColorOf("#626C79"),Secondary=ColorOf("#525D6B"),StatusGreen=ColorOf("#16865D"),Paper=ColorOf("#F5F7FA"),Mint=ColorOf("#E4EAFB"),Line=ColorOf("#E1E5EC"),Surface=ColorOf("#FFFFFF"),AccentText=ColorOf("#3157CE"),Halo=ColorOf("#E7EBF1"),Orbit=ColorOf("#D6DFEA");
  void ApplyTheme(bool dark){
    Ink.Color=ColorOf(dark?"#F4F6FA":"#141619").Color;
    Muted.Color=ColorOf(dark?"#AEB8C9":"#626C79").Color;
+   Secondary.Color=ColorOf(dark?"#C8D1DE":"#525D6B").Color;
+   StatusGreen.Color=ColorOf(dark?"#66D6A2":"#16865D").Color;
    Paper.Color=ColorOf(dark?"#141619":"#F5F7FA").Color;
    Surface.Color=ColorOf(dark?"#20242B":"#FFFFFF").Color;
    Mint.Color=ColorOf(dark?"#2D3548":"#E4EAFB").Color;
@@ -55,14 +57,14 @@ public partial class Shell:Window {
  readonly Button nav=new(){Content="☰",FontSize=21,Background=Brushes.Transparent,Padding=new Thickness(10)};
  readonly DockPanel shell=new();
  readonly StackPanel side=new(),body=new();
- readonly TextBlock msg=T("",13),tier=T("尚未订阅",14),homeTier=T("尚未订阅",15,true),info=T("",13),state=T("",19,true),rate=T("",14),remaining=T("",17,true),until=T("",17,true);
+ readonly TextBlock msg=T("",13),tier=T("尚未订阅",14),homeTier=T("尚未订阅",15,true),info=T("",13),state=T("",15,true),connectionTime=T("",15),rate=T("",13),remaining=T("",14),until=T("",14);
  readonly DispatcherTimer clock=new(){Interval=TimeSpan.FromSeconds(1)};
  readonly ScrollViewer scroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
  Portal api; Plan plan; Gateway chosen; string picked="",page="",email="";
  bool busy,checking,closing,active,ready,smart;
  long start,verified,sample,rx,tx,next; int attempts,device;
  string revision;
- static TextBlock T(string s,double size=15,bool bold=false)=>new(){Text=s,FontSize=size,Foreground=bold?Ink:Muted,TextWrapping=TextWrapping.Wrap,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,Margin=new Thickness(5,5,5,6)};
+ static TextBlock T(string s,double size=15,bool bold=false)=>new(){Text=s,FontSize=size,Foreground=bold?Ink:Muted,TextWrapping=TextWrapping.Wrap,FontWeight=bold?FontWeights.Medium:FontWeights.Normal,Margin=new Thickness(5,5,5,6)};
  static A Add<A>(Panel p,A a) where A:UIElement{if(a is FrameworkElement fe && fe.Parent is Panel old)old.Children.Remove(a);p.Children.Add(a);return a;}
  static StackPanel Row(Panel p)=>Add(p,new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center});
  static Button B(Panel p,string s,Func<Task> act,bool primary=false){
@@ -75,8 +77,8 @@ public partial class Shell:Window {
  if(!Uri.TryCreate(url,UriKind.Absolute,out var u)||u.Scheme!="https"||u.UserInfo!="")throw new Exception("仅支持 HTTPS 网页");
  Process.Start(new ProcessStartInfo(u.AbsoluteUri){UseShellExecute=true});}
  public Shell(){
- Title="OLVU";Width=420;Height=Math.Min(650,SystemParameters.WorkArea.Height-12);MinWidth=375;MinHeight=525;ApplyTheme(Pref("Dark",false));
- WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=Paper;FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=15;
+ Title="OLVU";Width=420;Height=Math.Min(620,SystemParameters.WorkArea.Height-12);MinWidth=375;MinHeight=525;ApplyTheme(Pref("Dark",false));
+ WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=Paper;FontFamily=new FontFamily("Segoe UI, Microsoft YaHei UI");FontSize=14;UseLayoutRounding=true;TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
  var root=new Grid();Content=root;root.Children.Add(shell);root.Children.Add(drawer);
  var panel=new ScrollViewer{Content=side,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
  var bar=Add(drawer,new Border{Width=250,HorizontalAlignment=HorizontalAlignment.Left,Background=Surface,Child=panel,Padding=new Thickness(12,12,12,10)});
@@ -86,7 +88,7 @@ public partial class Shell:Window {
  nav.HorizontalAlignment=HorizontalAlignment.Left;header.Children.Add(nav);
  nav.Click+=(_,_)=>{if(page!="首页")Home();else drawer.Visibility=Visibility.Visible;};
  var logo=Row(header);logo.VerticalAlignment=VerticalAlignment.Center;
- Add(logo,BrandMark(26,AccentText));Add(logo,T("OLVU",24,true));
+ Add(logo,BrandMark(26,AccentText));var wordmark=Add(logo,T("OLVU",26,true));wordmark.FontWeight=FontWeights.SemiBold;
  msg.TextAlignment=TextAlignment.Center;
  msg.Margin=new Thickness(22,4,22,8);msg.Visibility=Visibility.Collapsed;DockPanel.SetDock(msg,Dock.Bottom);shell.Children.Add(msg);
  scroll.Content=body;body.Margin=new Thickness(18,2,18,8);shell.Children.Add(scroll);
@@ -115,15 +117,15 @@ public partial class Shell:Window {
  drawer.Visibility=Visibility.Collapsed;nav.Visibility=api==null?Visibility.Hidden:Visibility.Visible;nav.Content=Icon(title=="首页"?"menu":"back",Ink,21);System.Windows.Automation.AutomationProperties.SetName(nav,title=="首页"?"打开菜单":"返回首页");
  Note("");page=title;body.Children.Clear();scroll.ScrollToTop();side.Children.Clear();
  var head=Add(side,new DockPanel());var dismiss=Click(head,"",()=>drawer.Visibility=Visibility.Collapsed);dismiss.Content=Icon("close",Muted,17);dismiss.Background=Brushes.Transparent;DockPanel.SetDock(dismiss,Dock.Right);
- var brandRow=Add(head,new StackPanel{Orientation=Orientation.Horizontal});Add(brandRow,BrandMark(23,AccentText));Add(brandRow,T("OLVU",22,true));
+ var brandRow=Add(head,new StackPanel{Orientation=Orientation.Horizontal});Add(brandRow,BrandMark(23,AccentText));var sideMark=Add(brandRow,T("OLVU",24,true));sideMark.FontWeight=FontWeights.SemiBold;
  if(api!=null){
  var account=Card(side,true);var acct=Click(account,"个人中心",Account);acct.Background=Brushes.Transparent;acct.HorizontalContentAlignment=HorizontalAlignment.Left;MenuContent(acct,"个人中心",Ink);
  tier.Margin=new Thickness(10,1,0,4);Add(account,tier);
  foreach(var name in new[]{"首页","节点线路","套餐续费","订单记录","在线客服","软件设置"}){
  var b=B(side,name,()=>{drawer.Visibility=Visibility.Collapsed;return Go(name);});b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Background=name==title?Mint:Brushes.Transparent;b.Foreground=name==title?AccentText:Ink;MenuContent(b,name,b.Foreground);b.Padding=new Thickness(13,12,13,12);}
  }
- var version=Add(side,T("OLVU 3.0 · 测试版",12));version.Margin=new Thickness(13,18,0,0);
- if(title!="首页")Add(body,T(title,25,true));}
+ var version=Add(side,T("OLVU 3.0 · UI 7",12));version.Margin=new Thickness(13,18,0,0);
+ if(title!="首页")Add(body,T(title,23,true));}
  Task Go(string name){
  switch(name){case "套餐续费":case "订单记录":return Shop(name);case "在线客服":return Tickets();case "软件设置":Settings();break;case "节点线路":Routes();break;default:Home();break;}return Task.CompletedTask;}
  void LoginView(){
@@ -152,36 +154,37 @@ public partial class Shell:Window {
  var wrap=new Grid{Margin=new Thickness(0,7,0,2),Width=206,Height=206,HorizontalAlignment=HorizontalAlignment.Center};Add(body,wrap);
  var halo=Add(wrap,new Border{CornerRadius=new CornerRadius(103),Background=ready?Mint:Halo});
  if(active&&!ready)halo.BeginAnimation(OpacityProperty,new DoubleAnimation(.40,1,TimeSpan.FromSeconds(.7)){AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever});
- Add(wrap,new Border{Margin=new Thickness(13),CornerRadius=new CornerRadius(90),BorderBrush=ready?Green:Orbit,BorderThickness=new Thickness(1.5)});
- var disc=new Border{Width=158,Height=158,CornerRadius=new CornerRadius(79),Background=ready?Green:Surface,BorderBrush=ready?Green:Line,BorderThickness=new Thickness(1)};
+ var disc=new Border{Width=174,Height=174,CornerRadius=new CornerRadius(87),Background=ready?Green:Surface,BorderBrush=ready?Green:Line,BorderThickness=new Thickness(1)};
  var inside=new StackPanel{VerticalAlignment=VerticalAlignment.Center};disc.Child=inside;
  Brush control=ready?Brushes.White:AccentText;
- Add(inside,new System.Windows.Shapes.Path{Data=Geometry.Parse("M 50,5 L 50,49 M 24,20 A 41,41 0 1 0 76,20"),Stroke=control,StrokeThickness=7,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,HorizontalAlignment=HorizontalAlignment.Center,Width=62,Height=65,Stretch=Stretch.Uniform});
- var caption=Add(inside,T(active?"断开连接":next>0?"取消重连":"一键连接",17,true));caption.Foreground=ready?Brushes.White:Ink;caption.TextAlignment=TextAlignment.Center;caption.Margin=new Thickness(0,10,0,0);
+ Add(inside,new System.Windows.Shapes.Path{Data=Geometry.Parse("M 50,5 L 50,49 M 24,20 A 41,41 0 1 0 76,20"),Stroke=control,StrokeThickness=6,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,HorizontalAlignment=HorizontalAlignment.Center,Width=62,Height=65,Stretch=Stretch.Uniform});
+ var caption=Add(inside,T(active?"断开连接":next>0?"取消重连":"一键连接",18,true));caption.Foreground=ready?Brushes.White:Ink;caption.TextAlignment=TextAlignment.Center;caption.Margin=new Thickness(0,10,0,0);
  var hit=Add(wrap,new Button{Content=disc,Padding=new Thickness(0),Margin=new Thickness(0),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Background=Brushes.Transparent,BorderThickness=new Thickness(0),ToolTip=caption.Text});
  System.Windows.Automation.AutomationProperties.SetName(hit,caption.Text);
  hit.Click+=async(_,_)=>await Run(Toggle);
  var statusRow=Row(body);statusRow.Margin=new Thickness(0,3,0,0);
- Add(statusRow,new System.Windows.Shapes.Ellipse{Width=8,Height=8,Fill=ready?ColorOf("#209866"):active||next>0?AccentText:Muted,Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});
- state.TextAlignment=TextAlignment.Center;state.FontSize=16;state.Foreground=Ink;state.FontWeight=FontWeights.SemiBold;state.Margin=new Thickness(0);Add(statusRow,state);Update();
- rate.TextAlignment=TextAlignment.Center;rate.FontSize=12;rate.Margin=new Thickness(0,4,0,4);Add(body,rate);
+ Add(statusRow,new System.Windows.Shapes.Ellipse{Width=7,Height=7,Fill=ready?StatusGreen:active||next>0?AccentText:Muted,Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});
+ state.TextAlignment=TextAlignment.Center;state.FontSize=15;state.FontWeight=FontWeights.Medium;state.Margin=new Thickness(0);Add(statusRow,state);
+ connectionTime.FontSize=15;connectionTime.Foreground=Secondary;connectionTime.FontWeight=FontWeights.Normal;connectionTime.Margin=new Thickness(12,0,0,0);Add(statusRow,connectionTime);Update();
+ rate.TextAlignment=TextAlignment.Center;rate.FontSize=13;rate.Foreground=Secondary;rate.Margin=new Thickness(0,4,0,4);Add(body,rate);
  var modes=Row(body);modes.Margin=new Thickness(0,2,0,8);
  foreach(bool split in new[]{true,false}){
  var mode=Click(modes,split?"智能":"全局",()=>{Idle();Save("Smart",split);smart=split;Home();Note("");},smart==split);
- mode.Width=108;mode.Padding=new Thickness(12,8,12,8);mode.IsEnabled=!active&&next==0;mode.ToolTip=mode.IsEnabled?(split?"按 IPv4 地址段智能分流":"全部流量通过隧道"):"连接中请先断开再切换模式";ToolTipService.SetShowOnDisabled(mode,true);
+ mode.Width=108;mode.FontSize=14;mode.Tag="Mode";mode.Padding=new Thickness(12,8,12,8);mode.IsEnabled=!active&&next==0;mode.ToolTip=mode.IsEnabled?(split?"按 IPv4 地址段智能分流":"全部流量通过隧道"):"连接中请先断开再切换模式";ToolTipService.SetShowOnDisabled(mode,true);
  }
  var route=Card(body,true);var select=Click(route,"",Routes);select.Background=Brushes.Transparent;select.Padding=new Thickness(0);select.Margin=new Thickness(0);select.HorizontalContentAlignment=HorizontalAlignment.Stretch;
  var routeRow=new DockPanel();select.Content=routeRow;
  var arrow=Icon("next",Muted,16);DockPanel.SetDock(arrow,Dock.Right);Add(routeRow,arrow);
  var globe=Icon("节点线路",AccentText,22);globe.Margin=new Thickness(3,0,12,0);DockPanel.SetDock(globe,Dock.Left);Add(routeRow,globe);
- var detail=Add(routeRow,new StackPanel());var routeLabel=Add(detail,T("当前线路",11));routeLabel.Margin=new Thickness(0,0,0,2);
- var routeName=Add(detail,T(active?chosen?.name??"正在连接":picked==""?"自动选择线路":Best()?.name??"重新选择线路",15,true));routeName.Margin=new Thickness(0);routeName.TextWrapping=TextWrapping.NoWrap;routeName.TextTrimming=TextTrimming.CharacterEllipsis;
+ var detail=Add(routeRow,new StackPanel());var routeLabel=Add(detail,T("当前线路",12));routeLabel.Margin=new Thickness(0,0,0,2);
+ var routeName=Add(detail,T(active?chosen?.name??"正在连接":picked==""?"自动选择线路":Best()?.name??"重新选择线路",16,true));routeName.Margin=new Thickness(0);routeName.TextWrapping=TextWrapping.NoWrap;routeName.TextTrimming=TextTrimming.CharacterEllipsis;
  Quota();
  var member=Card(body,true);var footer=Add(member,new DockPanel());
- var renew=B(footer,"续费",()=>Shop("套餐续费"));DockPanel.SetDock(renew,Dock.Right);renew.VerticalAlignment=VerticalAlignment.Center;renew.Padding=new Thickness(12,7,12,7);
+ var renew=B(footer,"续费",()=>Shop("套餐续费"));DockPanel.SetDock(renew,Dock.Right);renew.VerticalAlignment=VerticalAlignment.Center;renew.Padding=new Thickness(12,7,12,7);renew.Foreground=AccentText;
  homeTier.Margin=new Thickness(2,0,2,0);homeTier.VerticalAlignment=VerticalAlignment.Center;Add(footer,homeTier);
  var metrics=Add(member,new Grid{Margin=new Thickness(2,5,2,0)});metrics.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});metrics.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
- var expiry=Add(metrics,new StackPanel());var a=Add(expiry,T("到期时间",11));a.Margin=new Thickness(0,0,0,1);Add(expiry,until);until.FontSize=13;until.Margin=new Thickness(0);until.Foreground=Ink;
- var quota=Add(metrics,new StackPanel());Grid.SetColumn(quota,1);var b=Add(quota,T("剩余流量",11));b.Margin=new Thickness(0,0,0,1);Add(quota,remaining);remaining.FontSize=13;remaining.Margin=new Thickness(0);
+ var expiry=Add(metrics,new StackPanel());var a=Add(expiry,T("到期时间",12));a.Margin=new Thickness(0,0,0,1);Add(expiry,until);until.FontSize=14;until.FontWeight=FontWeights.Normal;until.Margin=new Thickness(0);until.Foreground=Ink;
+ var quota=Add(metrics,new StackPanel());Grid.SetColumn(quota,1);var b=Add(quota,T("剩余流量",12));b.Margin=new Thickness(0,0,0,1);Add(quota,remaining);remaining.FontSize=14;remaining.FontWeight=FontWeights.Normal;remaining.Foreground=Ink;remaining.Margin=new Thickness(0);
  }
 }
+
