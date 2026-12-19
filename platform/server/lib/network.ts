@@ -202,7 +202,22 @@ PersistentKeepalive = 25
   });
 }
 const percentage = z.number().min(0).max(100).optional();
+const transports = z.object({
+  vlessPort: z.number().int().min(0).max(65535),
+  ssPort: z.number().int().min(0).max(65535),
+  serverName: z.string().regex(/^[a-zA-Z0-9.-]{1,190}$/),
+  realityKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  shortId: z.string().regex(/^[0-9a-f]{16}$/),
+});
+function proxyKeys(g: Gateway,d: Device){
+  const scope = g.id + ":" + d.nonce;
+  const h = derive("olvu-vless:" + scope).toString("hex");
+  return { uuid: [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-"),
+    password: derive("olvu-ss:"+scope).toString("base64") };
+}
+const serverPassword = (g:Gateway)=>derive("olvu-ss-server:"+g.id).toString("base64");
 const report = z.object({
+  transport: transports.optional(),
   memoryPct: percentage,
   diskPct: percentage,
   cpuPct: percentage,
@@ -228,6 +243,7 @@ export async function sync(e: H3Event, body: unknown) {
   });
   if (!g) fail("节点密钥不正确", 401);
   const {
+    transport,
     batch,
     samples,
     load1,
@@ -286,6 +302,7 @@ export async function sync(e: H3Event, body: unknown) {
     await t.gateway.update({
       where: { id: g.id },
       data: {
+        transport: transport ? JSON.stringify(transport) : null,
         memoryPct,
         diskPct,
         cpuPct,
@@ -315,9 +332,10 @@ export async function sync(e: H3Event, body: unknown) {
     : [];
   return {
     batch,
+    ...(transport ? { serverPassword: serverPassword(current) } : {}),
     peers: list
       .filter((d) => d.access.used < d.access.quota)
-      .map((d) => ({ key: d.publicKey, ip: address(d.id) })),
+      .map((d) => ({ key: d.publicKey, ip: address(d.id), ...(transport ? proxyKeys(current,d) : {}) })),
   };
 }
 
@@ -374,6 +392,7 @@ export async function desktop(memberId: string, body?: unknown) {
     }
   }
   return {
+    ...(g.transport ? { proxy: { ...transports.parse(JSON.parse(g.transport)), ...proxyKeys(g,d), serverPassword:serverPassword(g) } } : {}),
     address: address(d.id),
     privateKey: credentials(d.nonce).privateKey,
     publicKey: g.publicKey,

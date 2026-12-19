@@ -5,25 +5,59 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
-  core:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [linux, windows, android]
+  node:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/download-artifact@v4
         with:
-          go-version: '1.24.6'
-          cache: false
-      - run: bash engines/build.sh ${{ matrix.os }}
+          name: core-linux
+          github-token: ${{ github.token }}
+          run-id: 50510570777
+      - run: |
+          chmod +x engines/out/olvu-*
+          python3 -B platform/node/loopback_test.py engines/out
+          mkdir agent
+          cp platform/node/{agent.py,setup.sh,enroll.py,enable-proxy.sh,multiprotocol.py} engines/out/{olvu-*,COPYING} agent/
+          cd agent && sha256sum *.sh *.py olvu-* > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: core-${{ matrix.os }}
-          path: |
-            engines/out/olvu-*
-            engines/out/COPYING
-            android-compat/app/src/main/jniLibs/
-            android-compat/app/src/main/assets/COPYING-core.txt
+          name: OLVU-Agent-2-RC
+          path: agent/
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: device-ci-test
+          MYSQL_DATABASE: check_devices
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pdevice-ci-test"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      DATABASE_URL: mysql://root:device-ci-test@127.0.0.1:3306/check_devices
+      SITE_URL: http://127.0.0.1:3019
+      ADMIN_EMAIL: admin@example.invalid
+      ADMIN_PASSWORD: LocalDeviceTest12345678
+      MASTER_KEY: '123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0'
+      NUXT_TELEMETRY_DISABLED: '1'
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run check
+      - run: npm run migrate
+      - run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+      - run: npm run seed
+      - run: npm run build
+      - run: npm test

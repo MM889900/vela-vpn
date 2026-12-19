@@ -225,6 +225,7 @@ model Device {
 }
 
 model Gateway {
+  transport    String?   @db.Text
   activePeers  Int       @default(0)
   totalBytes   BigInt    @default(0) @db.UnsignedBigInt
   memoryPct    Float?

@@ -98,12 +98,24 @@ def run():
     opener = urllib.request.build_opener(NoRedirect)
     last_sync = time.monotonic()
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    proxy = None
+    if Path("/etc/vela-agent/transport.json").exists():
+        from multiprotocol import Sidecar
+        proxy = Sidecar()
     while True:
         try:
             # Persist before sending. Reuse the same batch if a response was lost.
             if not state.get("pending"):
                 batch, totals = prepare(state.get("totals", {}), snapshot())
                 batch.update(metrics())
+                if proxy:
+                    batch["agentVersion"]="2.1.0-rc1"
+                    try:
+                        proxy.collect(batch)
+                    except Exception as exc:
+                        print("proxy statistics unavailable",type(exc).__name__,flush=True)
+                        proxy.stop()
+                    batch["transport"]=proxy.public()
                 if hasattr(os, "getloadavg"):
                     batch.update(load1=round(os.getloadavg()[0], 2), cores=os.cpu_count() or 1)
                 state = dict(pending=batch, totals=totals)
@@ -117,6 +129,12 @@ def run():
             if result["batch"] != state["pending"]["batch"]:
                 raise ValueError("invalid acknowledgement")
             reconcile(result["peers"])
+            if proxy:
+                try:
+                    proxy.apply(result["peers"],result.get("serverPassword"))
+                except Exception as exc:
+                    proxy.stop()
+                    print("proxy disabled",type(exc).__name__,flush=True)
             allowed = {row["key"] for row in result["peers"]}
             state["totals"] = {k:v for k,v in state["totals"].items() if k in allowed}
             state.pop("pending")
@@ -131,6 +149,7 @@ def run():
         except Exception as exc:
             print("sync failed:", type(exc).__name__, flush=True)
             if time.monotonic() - last_sync > 120:
+                if proxy: proxy.stop()
                 reconcile([])
         time.sleep(15)
 
