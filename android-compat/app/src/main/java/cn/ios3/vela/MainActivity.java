@@ -6,7 +6,6 @@ import android.app.*;
 import android.content.*;
 import android.net.VpnService;
 import android.os.*;
-import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import com.wireguard.android.backend.*;
@@ -22,8 +21,10 @@ public final class MainActivity extends Activity implements Tunnel {
   final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor();
   final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER);
   GoBackend backend;
-  LinearLayout box, login, home;
-  EditText site, email, password;
+  LinearLayout box, home;
+  LoginView login;
+  FrameLayout header;
+  EditText email, password;
   TextView message, plan;
   Spinner nodes;
   Button power, refresh, logout, submit;
@@ -130,6 +131,14 @@ public final class MainActivity extends Activity implements Tunnel {
     LinearLayout[] pages={login,home,menu,routes,member,settings,devicePage,shop.renew,shop.checkout,shop.orders,shop.detail};
     String[] names={"login","home","menu","routes","member","settings","devices","renew","checkout","orders","order"};
     for(int i=0;i<pages.length;i++)pages[i].setVisibility(name.equals(names[i])?View.VISIBLE:View.GONE);
+    boolean signingIn="login".equals(name);
+    header.setVisibility(signingIn?View.GONE:View.VISIBLE);
+    rootView.setBackgroundColor(signingIn?WHITE:PAPER);
+    getWindow().setStatusBarColor(signingIn?WHITE:PAPER);
+    getWindow().setNavigationBarColor(signingIn?WHITE:PAPER);
+    if(signingIn){login.clearPassword();login.setNotice("");login.requestFocus();}
+    else login.hidePassword();
+    rootView.requestApplyInsets();
     toggle.setVisibility(signedIn?View.VISIBLE:View.INVISIBLE);
     toggle.setText(name.equals("home")?"☰":"‹");
     toggle.setContentDescription(name.equals("home")?"打开菜单":"返回");
@@ -155,7 +164,7 @@ public final class MainActivity extends Activity implements Tunnel {
     super.onBackPressed();
   }
   @Override protected void onResume(){super.onResume();if(shop!=null)shop.resume();}
-  @Override protected void onPause(){if(shop!=null)shop.pause();super.onPause();}
+  @Override protected void onPause(){if(shop!=null)shop.pause();if(login!=null)login.hidePassword();super.onPause();}
   void webAccount(){
     try {startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://ios3.cn/account")));}
     catch(Exception ex){note("未找到浏览器，请访问 ios3.cn");}
@@ -164,7 +173,7 @@ public final class MainActivity extends Activity implements Tunnel {
     String model=(""+Build.MANUFACTURER+" "+Build.MODEL).replaceAll("[\\p{Cntrl}]","").trim();
     if(model.isEmpty())model="Android";
     if(model.length()>100)model=model.substring(0,100);
-    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-olvu-ui-10");
+    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-olvu-ui-11");
   }
   JSONObject deviceInventory() throws Exception {
     if(account!=null&&account.optInt("deviceManagement")==1)return request("device/list",null);
@@ -387,7 +396,7 @@ public final class MainActivity extends Activity implements Tunnel {
     menuRow(prefs,"member","网页用户中心",this::webAccount,false);
     title(settings,"智能分流按原有 IPv4 规则判断。切换模式前请先断开。",13).setTextColor(MUTED);
     settings.addView(logout,new LinearLayout.LayoutParams(-1,-2));secondary(logout);
-    center(settings,"OLVU 3.0 · UI 10",12).setTextColor(MUTED);
+    center(settings,"OLVU 3.0 · UI 11",12).setTextColor(MUTED);
     devicePage=add(box,new LinearLayout(this));devicePage.setOrientation(1);devicePage.setPadding(0,0,0,0);section(devicePage,"设备管理");
     secondary(button(devicePage,"刷新设备",this::openDevices));
     deviceCards=add(devicePage,new LinearLayout(this));deviceCards.setOrientation(1);deviceCards.setPadding(0,0,0,0);
@@ -413,14 +422,6 @@ public final class MainActivity extends Activity implements Tunnel {
     return t;
   }
 
-  EditText input(String hint, int type) {
-    EditText e = add(login, new EditText(this));
-    e.setHint(hint);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setBackground(shape(WHITE,12));
-    e.setMinHeight(dp(48));e.setSingleLine();e.setTextSize(14);
-    e.setInputType(type);e.setTypeface(REGULAR);
-    return e;
-  }
-
   Button button(LinearLayout p, String label, Runnable action) {
     Button b = add(p, new Button(this));
     b.setText(label);
@@ -439,7 +440,10 @@ public final class MainActivity extends Activity implements Tunnel {
   }
 
   void note(String s) {
-    ui(() -> {message.setText(s);message.setVisibility(s==null||s.isEmpty()?View.GONE:View.VISIBLE);});
+    ui(() -> {
+      if("login".equals(page)){login.setNotice(s);message.setVisibility(View.GONE);}
+      else {message.setText(s);message.setVisibility(s==null||s.isEmpty()?View.GONE:View.VISIBLE);}
+    });
   }
 
   void render() {
@@ -460,7 +464,7 @@ public final class MainActivity extends Activity implements Tunnel {
     refresh.setEnabled(!busy && !up);
     power.setEnabled(signedIn && !busy && (up || nodes.getCount() > 0));
     logout.setEnabled(!busy);
-    submit.setEnabled(!busy);
+    login.setBusy(busy&&!signedIn&&"login".equals(page));
   }
 
   interface Task {
@@ -507,13 +511,14 @@ public final class MainActivity extends Activity implements Tunnel {
     if(android.os.Build.VERSION.SDK_INT>=35) {
       root.setOnApplyWindowInsetsListener((v,insets)->{
         android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());
-        v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
+        int keyboard="login".equals(page)?insets.getInsets(android.view.WindowInsets.Type.ime()).bottom:0;
+        v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,keyboard));return insets;
       });
     }
     root.addView(box);
     setContentView(root);
     root.setBackgroundColor(PAPER);
-    FrameLayout header=add(box,new FrameLayout(this));header.setPadding(0,0,0,0);
+    header=add(box,new FrameLayout(this));header.setPadding(0,0,0,0);
     header.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(50)));
     LinearLayout lockup=new LinearLayout(this);lockup.setGravity(Gravity.CENTER);
     ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.olvu_mark);
@@ -524,16 +529,8 @@ public final class MainActivity extends Activity implements Tunnel {
     toggle.setContentDescription("打开菜单或返回首页");
     header.addView(toggle,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER_VERTICAL|Gravity.START));
     toggle.setOnClickListener(v->{if(signedIn)back();});
-    login = add(box, new LinearLayout(this));
-    login.setOrientation(1);
-    section(login,"欢迎回来");title(login,"使用原有平台账号登录",14).setTextColor(MUTED);
-    site = input("HTTPS 平台", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-    site.setText("https://ios3.cn");site.setVisibility(View.GONE);
-    email = input("邮箱", 33);
-    password = input("密码", 129);
-    password.setSaveEnabled(false);
-    submit = button(login, "登录", this::signIn);
-    secondary(button(login,"注册账号 / 找回密码",()->startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://ios3.cn/auth")))));
+    login=new LoginView(this);box.addView(login,new LinearLayout.LayoutParams(-1,-2));
+    email=login.email;password=login.password;submit=login.submit;
     home = add(box, new LinearLayout(this));
     home.setOrientation(1);
     home.setVisibility(View.GONE);
@@ -711,9 +708,11 @@ public final class MainActivity extends Activity implements Tunnel {
   boolean retrying;
 
   void signIn() {
-    String url = site.getText().toString().trim().replaceFirst("/$", "");
+    if(busy||signedIn||!login.validateInput())return;
+    String url="https://ios3.cn";
     String user = email.getText().toString().trim(), pass = password.getText().toString();
-    password.setText("");
+    login.hideKeyboard();
+    login.hidePassword();
     task(
         () -> {
           URI u = URI.create(url);
@@ -729,7 +728,7 @@ public final class MainActivity extends Activity implements Tunnel {
           bindingKey="bind:"+UUID.nameUUIDFromBytes((origin+"\n"+user.toLowerCase(Locale.ROOT)).getBytes(UTF_8));
           ui(
               () -> {
-                signedIn=true;menuEmail.setText(user);memberEmail.setText(user);screen("home");
+                login.clearPassword();signedIn=true;menuEmail.setText(user);memberEmail.setText(user);screen("home");
               });
           try{load();}
           catch(Refused ex){
@@ -906,6 +905,5 @@ public final class MainActivity extends Activity implements Tunnel {
     super.onDestroy();
   }
 }
-
 
 

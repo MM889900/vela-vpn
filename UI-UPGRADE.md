@@ -46,3 +46,7 @@ Android：同一品牌状态视觉、210 DP 连接区域、紧凑线路与会员
 - Native payment method selection, fee/total breakdown, explicit order confirmation and order history with pagination. Retry the same in-memory idempotency key after an ambiguous order request; use the existing server ownership checks and payment callbacks.
 - HTTPS hosted checkout opens only from the explicit payment button, without copying auth cookies into a browser or embedding credentials. USDT/TRC20 uses server-returned address/amount with copy actions. Do not pay expired orders. Poll pending orders in the foreground with a bounded retry count; on returning from the checkout, query the server again.
 - Server and database unchanged. Live payment needs a configured channel; APK uses preview signing, not release signing. Real device visuals and live gateway payment remain manual acceptance steps.
+## Android UI 11 — refined sign-in
+- White login screen with a centered OLVU brand lockup, outlined labeled fields, clear focused/error states, native password visibility control, and a single primary login button.
+- Keyboard next/done, validation, loading feedback, and platform errors inside the login form. Prevent repeated submission. Password is masked on backgrounding, cleared on successful login/logout, and never persisted by the app.
+- Registration and password-recovery links go directly to their corresponding existing website flows. This is a login UI-only release: authenticated screens, tunnel logic, commerce APIs and production configuration remain unchanged.
