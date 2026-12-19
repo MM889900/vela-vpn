@@ -11,11 +11,13 @@ const tabs = [
   ["邀请返佣", "Referrals"],
   ["客服工单", "Support"],
 ];
-const tab = ref(route.query.tab === "orders" ? 3 : 0),
+const tab = ref(route.query.tab === "orders" ? 3 : route.query.tab === "devices" ? 2 : route.query.tab === "plans" ? 1 : 0),
   page = ref(1);
 const d = computed(() => p.data),
   a = computed(() => d.value?.access);
 const name = ref(""),
+  renameId = ref<number | null>(null),
+  renameLabel = ref(""),
   plan = ref<any>(),
   months = ref(1),
   channel = ref(""),
@@ -173,8 +175,25 @@ function pauseDevice(item: any) {
     );
   });
 }
+function devicePlatform(item: any) {
+  return ({ WINDOWS: "Windows", ANDROID: "Android", IOS: "iOS", MACOS: "macOS", LINUX: "Linux" } as Record<string,string>)[item.platform] || p.t("旧版未上报", "Not reported");
+}
+function editDevice(item: any) {
+  renameId.value = item.id;
+  renameLabel.value = item.displayName || item.name;
+}
+function saveDeviceLabel(item: any) {
+  if (!renameLabel.value.trim()) return;
+  p.run(async () => {
+    await p.api("device/rename", {deviceId: item.id, label: renameLabel.value.trim()});
+    renameId.value = null;
+    await load();
+    p.tell(p.t("设备名称已更新", "Name updated"));
+  });
+}
 function device(op: string, deviceId?: number) {
-  if (op !== "add" && !confirm("旧密钥与链接将失效，是否继续？")) return;
+  if (op === "remove" && !confirm(p.t("解除绑定将撤销这台设备的授权并释放名额，节点在下次同步时断开；确定继续？","Unbind, revoke this device and free its slot at the next gateway sync?"))) return;
+  if (op === "rotate" && !confirm(p.t("旧密钥与链接将失效，是否继续？","Rotate the device credentials?"))) return;
   p.run(async () => {
     await p.api("device/" + op, { name: name.value, deviceId });
     name.value = "";
@@ -333,85 +352,65 @@ function submit() {
           @cycle="months = $event"
           @choose="choose"
       /></template>
-      <template v-if="tab === 2"
-        ><form class="box" @submit.prevent="device('add')">
-          <h3>
-            {{ a?.devices.length || 0 }} / {{ a?.slots || 0 }}
-            {{ p.t("台设备", "devices") }}
-          </h3>
-          <label
-            >{{ p.t("设备名称", "Device name")
-            }}<input
-              v-model="name"
-              placeholder="iPhone"
-              maxlength="40"
-              required
-          /></label>
-          <button class="btn mt-4" :disabled="!active || p.busy">
-            {{ p.t("添加设备", "Add device") }}
-          </button>
-          <label
-            >{{ p.t("WireGuard 节点", "WireGuard gateway")
-            }}<select v-model="node">
-              <option value="">{{ p.t("自动选择", "Automatic") }}</option>
-              <option v-for="n in eligible" :key="n.id" :value="n.id">
-                {{ n.name }}
-              </option>
-            </select></label
-          >
-          <p class="quiet mt-4">
-            {{
-              p.t(
-                "每台设备单独导入。订阅链接包含密钥，切勿分享。",
-                "Keep your device URL private.",
-              )
-            }}
-          </p>
-        </form>
-        <div v-for="item in a?.devices" :key="item.id" class="box">
-          <div class="heading">
-            <h3>{{ item.name }}</h3>
-            <button
-              role="switch"
-              :aria-checked="!item.paused"
-              :disabled="p.busy"
-              class="device-toggle"
-              @click="pauseDevice(item)"
-            >
-              <i />{{
-                item.paused
-                  ? p.t("授权已暂停", "Access paused")
-                  : p.t("已授权", "Access enabled")
-              }}
-            </button>
+      <template v-if="tab === 2">
+        <section class="olvu-device-page">
+          <div class="box olvu-device-summary">
+            <div class="heading"><div>
+              <p class="quiet">{{ p.t("已绑定设备", "Bound devices") }}</p>
+              <h2>{{ a?.devices.length || 0 }} <span>/ {{ a?.slots || 0 }}</span></h2>
+            </div><button class="olvu-action primary" @click="go(1)">{{p.t("查看升级套餐","View plans")}}</button></div>
+            <div class="olvu-meter" role="progressbar" :aria-valuenow="a?.devices.length || 0" :aria-valuemax="a?.slots || 1" aria-valuemin="0">
+              <div :style="{width: Math.min(100, 100*(a?.devices.length || 0)/Math.max(1,a?.slots || 0))+'%'}"></div>
+            </div>
+            <p class="quiet">{{ p.t("浏览器未绑定具体客户端；本机标识请在客户端查看。解除绑定后将在节点下次同步时撤销授权。","Use the app to identify the current device. Unbinding revokes access at the next gateway sync.") }}</p>
+            <button class="olvu-action" :disabled="p.busy" @click="p.run(load)">{{p.t("刷新设备","Refresh devices")}}</button>
           </div>
-          <p class="quiet">
-            {{
-              p.t(
-                "授权切换将在节点下次同步时生效。请在客户端连接或断开。",
-                "Access changes take effect on next sync. Use the client to connect or disconnect.",
-              )
-            }}
-          </p>
-          <p class="quiet">
-            {{ p.t("最近活跃", "Last active") }} · {{ date(item.seen) }}
-          </p>
-          <div class="actions">
-            <button v-if="!item.paused" class="btn" @click="p.copy(item.url)">
-              {{ p.t("复制 Mihomo 订阅", "Copy Mihomo URL") }}</button
-            ><a
-              v-if="!item.paused"
-              class="btn subtle"
-              :href="item.url + '?format=wg&node=' + node"
-              >WireGuard .conf ↓</a
-            >
-            <button @click="device('rotate', item.id)">
-              {{ p.t("重置", "Rotate") }}</button
-            ><button class="danger" @click="device('remove', item.id)">
-              {{ p.t("移除", "Remove") }}
-            </button>
-          </div>
-        </div>
+          <div v-if="!a?.devices?.length" class="box quiet">{{p.t("暂无绑定设备。登录客户端连接时可创建本机设备。","No devices yet. Connect in the app to add one.")}}</div>
+          <article v-for="item in a?.devices" :key="item.id" class="box olvu-device">
+            <div class="olvu-device-head">
+              <div class="olvu-device-icon" aria-hidden="true">{{item.platform === "ANDROID" || item.platform === "IOS" ? "M" : item.platform === "WINDOWS" || item.platform === "MACOS" || item.platform === "LINUX" ? "PC" : "?"}}</div>
+              <div class="olvu-device-name">
+                <h3>{{item.displayName || item.name}} <small>#{{item.id}}</small></h3>
+                <p class="quiet">{{devicePlatform(item)}} · {{item.clientVersion || p.t("版本未上报","Version unknown")}}</p>
+              </div>
+              <button class="olvu-action" :disabled="p.busy" @click="editDevice(item)">{{p.t("改名","Rename")}}</button>
+            </div>
+            <form v-if="renameId === item.id" class="olvu-rename" @submit.prevent="saveDeviceLabel(item)">
+              <input v-model="renameLabel" maxlength="40" required :aria-label="p.t('设备显示名称','Display name')" />
+              <button class="olvu-action primary" :disabled="p.busy">{{p.t("保存","Save")}}</button>
+              <button type="button" class="olvu-action" @click="renameId=null">{{p.t("取消","Cancel")}}</button>
+            </form>
+            <dl class="olvu-device-data">
+              <dt>{{p.t("设备型号 / 系统","Model / OS")}}</dt><dd>{{item.model || p.t("未上报","Not reported")}}</dd>
+              <dt>{{p.t("设备标识","Device identity")}}</dt><dd>{{item.name}}</dd>
+              <dt>{{p.t("首次绑定","First bound")}}</dt><dd>{{date(item.created)}}</dd>
+              <dt>{{p.t("最近节点活动","Last node activity")}}</dt><dd>{{date(item.seen)}}</dd>
+              <dt>{{p.t("最近配置授权","Last config request")}}</dt><dd>{{date(item.lastClientAt)}}</dd>
+            </dl>
+            <div class="olvu-device-actions">
+              <span :class="['olvu-state',item.paused?'paused':'']">{{item.paused?p.t("已暂停","Paused"):p.t("已授权","Authorized")}}</span>
+              <button class="olvu-action" :disabled="p.busy" @click="pauseDevice(item)">{{item.paused?p.t("恢复","Resume"):p.t("暂停","Pause")}}</button>
+              <button class="olvu-action remove" :disabled="p.busy" @click="device('remove',item.id)">{{p.t("解除绑定","Unbind")}}</button>
+            </div>
+            <details class="olvu-advanced">
+              <summary>{{p.t("高级订阅管理","Advanced subscription")}}</summary>
+              <p class="quiet">{{p.t("链接含设备凭据，切勿分享。","Keep device credentials private.")}}</p>
+              <div class="actions">
+                <button v-if="!item.paused" class="olvu-action" @click="p.copy(item.url)">{{p.t("复制订阅","Copy URL")}}</button>
+                <a v-if="!item.paused" class="olvu-action" :href="item.url+'?format=wg&node='+node">WireGuard .conf</a>
+                <button class="olvu-action" :disabled="p.busy" @click="device('rotate',item.id)">{{p.t("重置密钥","Rotate keys")}}</button>
+              </div>
+            </details>
+          </article>
+          <details class="box olvu-advanced">
+            <summary>{{p.t("手动添加独立设备","Manually add a device")}}</summary>
+            <form @submit.prevent="device('add')">
+              <label>{{p.t("设备名称","Device name")}}<input v-model="name" maxlength="40" placeholder="iPhone" required/></label>
+              <label>{{p.t("WireGuard 节点","WireGuard gateway")}}<select v-model="node"><option value="">{{p.t("自动选择","Automatic")}}</option><option v-for="n in eligible" :key="n.id" :value="n.id">{{n.name}}</option></select></label>
+              <button class="olvu-action primary" :disabled="!active || p.busy || (a?.devices.length || 0) >= (a?.slots || 0)">{{p.t("添加设备","Add device")}}</button>
+            </form>
+          </details>
+        </section>
       </template>
       <template v-if="tab === 3">
         <div class="box" v-if="order">
@@ -537,3 +536,28 @@ function submit() {
   </main>
   <main v-else class="wrap py-16">正在载入…</main>
 </template>
+
+
+<style scoped>
+.olvu-device-page{--olvu-blue:#3157ce;--olvu-ink:#141619;--olvu-muted:#525d6b;color:var(--olvu-ink);display:grid;gap:12px}
+.olvu-device-page .box{background:#fff;border:1px solid #e1e5ec;border-radius:16px;margin:0;padding:20px}
+.olvu-device-page .quiet{color:var(--olvu-muted)}
+.olvu-device-summary h2{font-size:30px;line-height:1.2;font-weight:600;margin:3px 0 12px}
+.olvu-device-summary h2 span{font-size:19px;color:var(--olvu-muted);font-weight:400}
+.olvu-meter{height:7px;background:#e4eafb;border-radius:8px;overflow:hidden;margin-bottom:12px}
+.olvu-meter>div{height:100%;background:var(--olvu-blue);border-radius:8px}
+.olvu-device-head{display:flex;align-items:center;gap:13px}
+.olvu-device-icon{width:46px;height:46px;flex:none;border-radius:12px;background:#e4eafb;color:var(--olvu-blue);display:grid;place-items:center;font-size:16px;font-weight:600}
+.olvu-device-name{min-width:0;flex:1}.olvu-device-name h3{font-size:17px;font-weight:600;overflow-wrap:anywhere}.olvu-device-name small{font-size:12px;color:var(--olvu-muted);font-weight:400}
+.olvu-device-name p{font-size:13px;margin:3px 0}
+.olvu-device-data{display:grid;grid-template-columns:minmax(95px,auto) minmax(0,1fr);gap:9px 16px;padding:15px 0;margin:12px 0;border-top:1px solid #e8ebf0;border-bottom:1px solid #e8ebf0;font-size:13px}
+.olvu-device-data dt{color:var(--olvu-muted)}.olvu-device-data dd{margin:0;overflow-wrap:anywhere}
+.olvu-device-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.olvu-action{display:inline-flex;align-items:center;justify-content:center;background:#e4eafb;color:#3157ce;padding:8px 12px;border:1px solid transparent;border-radius:10px;font-size:13px;font-weight:500;cursor:pointer;text-decoration:none}
+.olvu-action.primary{background:#3157ce;color:#fff}.olvu-action.remove{background:#fff;color:#b42318;border-color:#e6b8b5}
+.olvu-action:disabled{opacity:.5;cursor:not-allowed}
+.olvu-state{margin-right:auto;color:#16734b;font-size:13px}.olvu-state.paused{color:#626c79}
+.olvu-advanced{margin-top:12px;font-size:13px;color:var(--olvu-muted)}.olvu-advanced summary{cursor:pointer}
+.olvu-rename{display:flex;gap:8px;margin-top:12px;align-items:center}.olvu-rename input{flex:1;min-width:0}
+@media(max-width:480px){.olvu-device-page .box{padding:14px}.olvu-device-data{gap:8px 10px}.olvu-rename{flex-wrap:wrap}.olvu-rename input{flex-basis:100%}}
+</style>

@@ -210,6 +210,11 @@ model Device {
   memberId  String
   access    Access    @relation(fields: [memberId], references: [memberId], onDelete: Cascade)
   name      String
+  label     String?   @db.VarChar(40)
+  platform  String?   @db.VarChar(16)
+  model     String?   @db.VarChar(100)
+  clientVersion String? @db.VarChar(40)
+  lastClientAt DateTime?
   nonce     String
   publicKey String    @unique @db.VarChar(64)
   tokenHash String    @unique @db.Char(64)

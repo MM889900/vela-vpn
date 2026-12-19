@@ -42,17 +42,18 @@ public class Gateway
 public class Device
 {
     public int id;
-    public string name, revision;
+    public string name, revision, label, displayName, platform, model, clientVersion, created, seen, lastClientAt;
+    public string DisplayName => string.IsNullOrWhiteSpace(label) ? name : label;
     public bool paused;
     public override string ToString()
     {
-        return name + "  #" + id + (paused ? " · 已暂停" : "");
+        return DisplayName + "  #" + id + (paused ? " · 已暂停" : "");
     }
 }
 public class Plan
 {
     public string title, until, used, quota;
-    public int slots;
+    public int slots, deviceManagement;
     public Device[] devices;
     public Gateway[] nodes;
     public DateTime Expires
@@ -134,13 +135,29 @@ public class Login
 {
     public string email, password;
 }
+public class ClientMeta
+{
+    public string platform = "WINDOWS", model = "Windows " + Environment.OSVersion.Version + " / " + System.Runtime.InteropServices.RuntimeInformation.OSArchitecture, clientVersion = "3.0.0-alpha.9";
+}
+public class DeviceInventory
+{
+    public int slots, deviceManagement;
+    public bool active;
+    public Device[] devices;
+}
+public class DeviceAccess
+{
+    public DeviceInventory access;
+}
 public class SelectProfile
 {
+    public ClientMeta meta = new ClientMeta();
     public int deviceId;
     public string nodeId;
 }
 public class AddDevice
 {
+    public ClientMeta meta = new ClientMeta();
     public string name;
 }
 public class Denied : Exception

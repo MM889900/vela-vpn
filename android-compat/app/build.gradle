@@ -6,8 +6,8 @@ android {
    applicationId 'cn.ios3.vela.compat'
    minSdk 26
    targetSdk 35
-   versionCode 7
-   versionName '3.0.0-olvu-ui-8'
+   versionCode 8
+   versionName '3.0.0-olvu-ui-9'
  }
  compileOptions {
    coreLibraryDesugaringEnabled true

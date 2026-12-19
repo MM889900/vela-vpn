@@ -34,6 +34,7 @@ public partial class Shell:Window {
     "首页"=>"M3,11 L12,3 21,11 M5,10 L5,21 10,21 10,15 14,15 14,21 19,21 19,10",
     "节点线路"=>"M12,2 A10,10 0 1 0 12,22 A10,10 0 1 0 12,2 M2,12 L22,12 M12,2 C5,7 5,17 12,22 M12,2 C19,7 19,17 12,22",
     "套餐续费"=>"M3,6 L21,6 21,18 3,18Z M3,10 L21,10 M7,15 L11,15",
+    "设备管理"=>"M2,4 L16,4 16,15 2,15Z M7,15 L7,19 M4,19 L10,19 M18,9 L22,9 22,21 16,21 16,16",
     "订单记录"=>"M6,3 L18,3 18,21 6,21Z M9,8 L15,8 M9,12 L15,12 M9,16 L13,16",
     "在线客服"=>"M3,13 L3,11 A9,9 0 0 1 21,11 L21,17 17,21 12,21 M3,12 L7,12 7,18 3,18Z M17,12 L21,12 21,18 17,18Z",
     "软件设置"=>"M4,6 L20,6 M4,12 L20,12 M4,18 L20,18 M8,3 L8,9 M16,9 L16,15 M10,15 L10,21",
@@ -121,13 +122,13 @@ public partial class Shell:Window {
  if(api!=null){
  var account=Card(side,true);var acct=Click(account,"个人中心",Account);acct.Background=Brushes.Transparent;acct.HorizontalContentAlignment=HorizontalAlignment.Left;MenuContent(acct,"个人中心",Ink);
  tier.Margin=new Thickness(10,1,0,4);Add(account,tier);
- foreach(var name in new[]{"首页","节点线路","套餐续费","订单记录","在线客服","软件设置"}){
+ foreach(var name in new[]{"首页","节点线路","设备管理","套餐续费","订单记录","在线客服","软件设置"}){
  var b=B(side,name,()=>{drawer.Visibility=Visibility.Collapsed;return Go(name);});b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Background=name==title?Mint:Brushes.Transparent;b.Foreground=name==title?AccentText:Ink;MenuContent(b,name,b.Foreground);b.Padding=new Thickness(13,12,13,12);}
  }
- var version=Add(side,T("OLVU 3.0 · UI 7",12));version.Margin=new Thickness(13,18,0,0);
+ var version=Add(side,T("OLVU 3.0 · UI 9",12));version.Margin=new Thickness(13,18,0,0);
  if(title!="首页")Add(body,T(title,23,true));}
  Task Go(string name){
- switch(name){case "套餐续费":case "订单记录":return Shop(name);case "在线客服":return Tickets();case "软件设置":Settings();break;case "节点线路":Routes();break;default:Home();break;}return Task.CompletedTask;}
+ switch(name){case "套餐续费":case "订单记录":return Shop(name);case "在线客服":return Tickets();case "设备管理":return DevicesPage();case "软件设置":Settings();break;case "节点线路":Routes();break;default:Home();break;}return Task.CompletedTask;}
  void LoginView(){
  StartPage("欢迎回来");Add(body,T("使用现有账号登录 OLVU",14));
  var c=Card(body);Add(c,T("邮箱"));var mail=Add(c,new TextBox{Text=email});
@@ -144,7 +145,7 @@ public partial class Shell:Window {
  void Account(){
  StartPage("个人中心");Quota();var c=Card(body);Add(c,T(email==""?"已登录":email,18,true));Add(c,T(tier.Text));
  Add(c,T("剩余流量    "+remaining.Text));Add(c,T("到期时间    "+until.Text));
- B(body,"续费会员",()=>Shop("套餐续费"),true);Click(body,"设备与设置　›",Settings);
+ B(body,"续费会员",()=>Shop("套餐续费"),true);B(body,"设备管理　›",DevicesPage);Click(body,"软件设置　›",Settings);
  B(body,"订单记录",()=>Shop("订单记录"));B(body,"在线客服",Tickets);}
  static System.Windows.Shapes.Path BrandMark(double size,Brush fill)=>new(){
  Data=Geometry.Parse("M2,54 C2,24 25,4 50,4 C70,4 86,14 96,27 L78,45 C70,35 60,28 49,28 C29,28 14,43 2,54 Z M98,46 C98,76 75,96 50,96 C30,96 14,86 4,73 L22,55 C30,65 40,72 51,72 C71,72 86,57 98,46 Z"),

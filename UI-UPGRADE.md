@@ -30,3 +30,13 @@ Android：同一品牌状态视觉、210 DP 连接区域、紧凑线路与会员
 
 ## Android Alpha 8 设备绑定修复
 重新安装测试 APK 会清除随机设备名称。若旧 Android 记录已占用名额，平台 device/add 返回 400；现有客户端此前隐藏具体错误。新版使用实际设备列表、名额、暂停状态及本机绑定记录决定是否复用或创建。重装后由用户明确确认旧 Android 记录（仅识别旧版自动生成的 Android-8位十六进制名称），不自动选择电脑、删除设备或绕过名额。服务器仍最终决定授权。错误响应仅显示白名单消息和接口阶段，禁止输出原始响应或密钥。测试包括名额已满、暂停、旧手机绑定及拒绝电脑绑定。此修复不能凭空增加设备额度；如旧记录全部不可用，请通过官网正常管理设备。未改变生产服务。
+
+
+## UI 9 — independent device management
+- Windows, Android and the account portal show bound/allowed counts, editable display names, client-reported platform/model/version, creation time, most recent config request and node activity. No historical login time is invented.
+- Rename stores a separate label; it never changes the old identity, WireGuard keys or subscription URL. Pause retains the slot; remove frees it and revokes the peer on subsequent sync. Confirm before revoking a device. Local connected devices are disconnected before pausing/removing.
+- Older records remain readable: missing metadata is unknown, and current device is determined only by the local binding/selection. Old servers remain usable via the account response, without rename.
+- Device data is scoped to the authenticated member. Never expose keys or URLs in the new inventory endpoint.
+- Schema patch adds five nullable columns. Back up and migrate the database before activating the server build. Preserve production-only website download patches and environment; do not blindly replace the running tree. No deployment from the preview branch is automatic.
+- Debug Android packages are not release-signed and may require uninstall/reinstall if the signing certificate changes; bind the correct existing phone record, do not delete a working desktop record.
+- Real hardware and production rollout require separate verification.

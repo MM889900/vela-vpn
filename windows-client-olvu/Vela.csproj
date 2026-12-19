@@ -3,7 +3,7 @@
 <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
 <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><EnableWindowsTargeting>true</EnableWindowsTargeting>
 <RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained>
-<Version>3.0.0-alpha.7</Version><ApplicationIcon>OLVU.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest>
+<Version>3.0.0-alpha.9</Version><ApplicationIcon>OLVU.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest>
 </PropertyGroup>
 <ItemGroup><Compile Remove="ClientTests.cs;tests/**/*.cs" /><EmbeddedResource Include="Smart.txt" LogicalName="Smart.txt" /><PackageReference Include="QRCoder" Version="1.7.0" />
 <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" /></ItemGroup>

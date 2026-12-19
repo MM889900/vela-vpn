@@ -51,6 +51,30 @@ function newDevice() {
     { publicKey, secret } = credentials(nonce);
   return { nonce, publicKey, tokenHash: hash(secret) };
 }
+// Identity name is immutable so a display-name edit cannot break existing clients.
+const cleanText = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\u0000-\u001f\u007f]+$/);
+const reportedDevice = z.object({
+  platform: z.enum(["WINDOWS", "ANDROID", "IOS", "MACOS", "LINUX"]),
+  model: cleanText(100),
+  clientVersion: cleanText(40),
+});
+export function deviceSummary(d: Device) {
+  return {
+    id: d.id, name: d.name, label: d.label, displayName: d.label || d.name,
+    platform: d.platform, model: d.model, clientVersion: d.clientVersion,
+    paused: d.paused, created: d.created, seen: d.seen, lastClientAt: d.lastClientAt,
+  };
+}
+// Authenticated management endpoint; never returns keys or subscription URLs.
+export async function deviceList(memberId: string) {
+  const a = await db.access.findUnique({
+    where: { memberId }, include: { devices: { orderBy: { id: "asc" } } },
+  });
+  return {
+    deviceManagement: 1, slots: a?.slots || 0, active: Boolean(accessible(a)),
+    devices: a?.devices.map(deviceSummary) || [],
+  };
+}
 export async function devices(
   memberId: string,
   actor: string,
@@ -63,14 +87,14 @@ export async function devices(
     if (!access) fail("请先购买套餐");
     let createdId: number | undefined;
     if (action === "add") {
-      const { name } = z
-        .object({ name: z.string().trim().min(1).max(40) })
+      const { name, meta } = z
+        .object({ name: cleanText(40), meta: reportedDevice.optional() })
         .parse(body);
       if (!accessible(access)) fail("订阅不可用");
       if ((await t.device.count({ where: { memberId } })) >= access.slots)
         fail("已达到设备上限");
       const d = await t.device.create({
-        data: { memberId, name, ...newDevice() },
+        data: { memberId, name, ...meta, ...newDevice() },
       });
       createdId = d.id;
       if (d.id >= 1048574) fail("地址池已满", 503);
@@ -86,7 +110,10 @@ export async function devices(
         .object({ deviceId: z.number().int().positive() })
         .parse(body);
       const where = { id: deviceId, memberId };
-      if (action === "pause") {
+      if (action === "rename") {
+        const { label } = z.object({ label: cleanText(40) }).parse(body);
+        await t.device.update({ where, data: { label } });
+      } else if (action === "pause") {
         const { paused } = z.object({ paused: z.boolean() }).parse(body);
         await t.device.update({ where, data: { paused, seen: null } });
       } else if (action === "remove") await t.device.delete({ where });
@@ -313,12 +340,9 @@ export async function desktop(memberId: string, body?: unknown) {
       until: a.until.toISOString(),
       used: String(a.used),
       quota: String(a.quota),
-      slots: a.slots,
+      slots: a.slots, deviceManagement: 1,
       devices: a.devices.map((d) => ({
-        id: d.id,
-        name: d.name,
-        paused: d.paused,
-        revision: hash(d.publicKey),
+        ...deviceSummary(d), revision: hash(d.publicKey),
       })),
       nodes,
     };
@@ -327,6 +351,7 @@ export async function desktop(memberId: string, body?: unknown) {
     .object({
       deviceId: z.number().int().positive(),
       nodeId: z.string().cuid(),
+      meta: reportedDevice.optional(),
     })
     .parse(body);
   const d = a.devices.find((v) => v.id === input.deviceId && !v.paused);
@@ -335,6 +360,19 @@ export async function desktop(memberId: string, body?: unknown) {
     where: { ...where, id: input.nodeId },
   });
   if (!g) fail("没有可用节点", 409);
+  if (input.meta) {
+    const stamp = now();
+    // Metadata is informational only; cannot grant authority or replace the key.
+    // Throttle repeated profile refresh writes unless metadata changed.
+    if (!d.lastClientAt || +stamp - +d.lastClientAt >= 60_000 ||
+        d.platform !== input.meta.platform || d.model !== input.meta.model || d.clientVersion !== input.meta.clientVersion) {
+      const changed = await db.device.updateMany({
+        where: { id: d.id, memberId, paused: false, publicKey: d.publicKey },
+        data: { ...input.meta, lastClientAt: stamp },
+      });
+      if (!changed.count) fail("设备不存在或已暂停", 403);
+    }
+  }
   return {
     address: address(d.id),
     privateKey: credentials(d.nonce).privateKey,

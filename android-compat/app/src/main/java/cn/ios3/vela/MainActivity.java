@@ -39,7 +39,7 @@ public final class MainActivity extends Activity implements Tunnel {
   volatile boolean ready;
   boolean signedIn;
   static final int BLUE=0xff3157ce, INK=0xff141619, PAPER=0xfff5f7fa, MUTED=0xff626c79, SECONDARY=0xff525d6b, STATUS_GREEN=0xff16865d, PALE=0xffe4eafb, WHITE=0xffffffff, LINE=0xffe1e5ec;
-  LinearLayout menu, routes, member, settings;
+  LinearLayout menu, routes, member, settings, devicePage, deviceCards;
   TextView connection, lineName, quota, memberDetails, homeQuota;
   View halo;
   android.graphics.drawable.Drawable powerIcon;
@@ -69,9 +69,9 @@ public final class MainActivity extends Activity implements Tunnel {
   void section(LinearLayout p,String str){title(p,str,23).setTypeface(MEDIUM);}
   void screen(String name){
     page=name;
-    for(LinearLayout v:new LinearLayout[]{login,home,menu,routes,member,settings}){
+    for(LinearLayout v:new LinearLayout[]{login,home,menu,routes,member,settings,devicePage}){
       v.setVisibility(v==login&&name.equals("login")||v==home&&name.equals("home")||v==menu&&name.equals("menu")
-        ||v==routes&&name.equals("routes")||v==member&&name.equals("member")||v==settings&&name.equals("settings")?View.VISIBLE:View.GONE);
+        ||v==routes&&name.equals("routes")||v==member&&name.equals("member")||v==settings&&name.equals("settings")||v==devicePage&&name.equals("devices")?View.VISIBLE:View.GONE);
     }
     toggle.setVisibility(signedIn?View.VISIBLE:View.INVISIBLE);
     toggle.setText(name.equals("home")?"☰":"‹");
@@ -85,6 +85,91 @@ public final class MainActivity extends Activity implements Tunnel {
   void webAccount(){
     try {startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://ios3.cn/account")));}
     catch(Exception ex){note("未找到浏览器，请访问 ios3.cn");}
+  }
+  JSONObject deviceMeta() throws JSONException {
+    String model=(""+Build.MANUFACTURER+" "+Build.MODEL).replaceAll("[\\p{Cntrl}]","").trim();
+    if(model.isEmpty())model="Android";
+    if(model.length()>100)model=model.substring(0,100);
+    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-olvu-ui-9");
+  }
+  JSONObject deviceInventory() throws Exception {
+    if(account!=null&&account.optInt("deviceManagement")==1)return request("device/list",null);
+    JSONObject inv=request("user",null).optJSONObject("access");
+    return inv==null?new JSONObject():inv;
+  }
+  void openDevices(){
+    if(busy)return;
+    screen("devices");
+    task(()->{JSONObject inv=deviceInventory();ui(()->drawDevices(inv));note("");});
+  }
+  String field(JSONObject d,String key){
+    String value=d.isNull(key)?"":d.optString(key,"");
+    return value.isEmpty()?"—":value;
+  }
+  String deviceDate(JSONObject d,String key){
+    try{return java.time.Instant.parse(d.getString(key)).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));}
+    catch(Exception ex){return "—";}
+  }
+  String displayName(JSONObject d){
+    String label=field(d,"label");return "—".equals(label)?d.optString("name","设备"):label;
+  }
+  String devicePlatform(JSONObject d){
+    switch(d.optString("platform","")){
+      case "WINDOWS":return "Windows";case "ANDROID":return "Android";case "IOS":return "iOS";case "MACOS":return "macOS";case "LINUX":return "Linux";
+      default:return d.optString("name").startsWith("Android-")?"Android（旧记录）":"未上报";
+    }
+  }
+  boolean currentDevice(JSONObject d){
+    int id=d.optInt("id");int bound=boundId();
+    return id>0&&(id==device||id==bound||(bound==0&&deviceName.equals(d.optString("name"))));
+  }
+  void drawDevices(JSONObject inv){
+    deviceCards.removeAllViews();
+    JSONArray rows=inv.optJSONArray("devices");if(rows==null)rows=new JSONArray();
+    int limit=inv.optInt("slots");
+    LinearLayout summary=card(deviceCards);title(summary,"已绑定设备",12).setTextColor(MUTED);
+    title(summary,rows.length()+" / "+limit,28).setTypeface(MEDIUM);
+    ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(Math.max(1,limit));bar.setProgress(Math.min(rows.length(),Math.max(1,limit)));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(BLUE));add(summary,bar);
+    title(summary,"暂停仍占名额，解绑后释放。",12).setTextColor(MUTED);
+    secondary(button(summary,"升级设备数   ↗",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://ios3.cn/account?tab=plans")));}catch(Exception ex){note("请访问 ios3.cn");}}));
+    boolean modern=inv.optInt("deviceManagement")==1;
+    if(!modern)title(deviceCards,"平台尚未升级设备资料接口。",12).setTextColor(MUTED);
+    if(rows.length()==0)title(deviceCards,"暂无绑定设备，首次连接时自动创建。",14);
+    ArrayList<JSONObject> ordered=new ArrayList<>();
+    for(int i=0;i<rows.length();i++){JSONObject d=rows.optJSONObject(i);if(d!=null)ordered.add(d);}
+    ordered.sort((a,b)->Boolean.compare(currentDevice(b),currentDevice(a)));
+    for(JSONObject d:ordered){
+      LinearLayout c=card(deviceCards);title(c,displayName(d),18).setTypeface(MEDIUM);
+      boolean paused=d.optBoolean("paused"),current=currentDevice(d);
+      title(c,paused?"已暂停":current?(ready&&d.optInt("id")==device?"当前连接":"本机记录"):"已授权",12).setTextColor(paused?MUTED:current?BLUE:STATUS_GREEN);
+      title(c,"平台　"+devicePlatform(d)+"\n型号　"+field(d,"model")+"\n版本　"+field(d,"clientVersion")+"\n首次绑定　"+deviceDate(d,"created")+"\n最近配置请求　"+deviceDate(d,"lastClientAt")+"\n最近节点活动　"+deviceDate(d,"seen"),13).setTextColor(SECONDARY);
+      LinearLayout actions=add(c,new LinearLayout(this));actions.setOrientation(0);actions.setPadding(0,0,0,0);
+      Button rename=button(actions,"改名",()->renameDevice(d));secondary(rename);rename.setEnabled(modern);
+      Button pause=button(actions,paused?"恢复":"暂停",()->changeDevice(d,false));secondary(pause);
+      Button remove=button(actions,"解绑",()->changeDevice(d,true));secondary(remove);
+      for(Button b:new Button[]{rename,pause,remove}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.setMargins(dp(3),0,dp(3),0);b.setLayoutParams(lp);b.setPadding(dp(2),0,dp(2),0);}
+    }
+  }
+  void renameDevice(JSONObject d){
+    if(busy)return;
+    EditText input=new EditText(this);input.setSingleLine(true);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});input.setText(displayName(d));
+    new AlertDialog.Builder(this).setTitle("编辑设备名称").setView(input).setNegativeButton("取消",null).setPositiveButton("保存",(dialog,which)->{
+      String label=input.getText().toString().trim();
+      if(label.isEmpty()){note("请输入设备名称");return;}
+      task(()->{request("device/rename",new JSONObject().put("deviceId",d.getInt("id")).put("label",label));JSONObject inv=deviceInventory();ui(()->drawDevices(inv));note("名称已更新");});
+    }).show();
+  }
+  void changeDevice(JSONObject d,boolean remove){
+    if(busy)return;
+    boolean paused=d.optBoolean("paused");String action=remove?"解绑":paused?"恢复":"暂停";
+    new AlertDialog.Builder(this).setTitle(action+"设备").setMessage(action+"「"+displayName(d)+"」？"+(remove?"解绑会释放名额，原授权将失效。":paused?"设备可以再次连接。":"此设备将停止获得节点授权。")).setNegativeButton("取消",null).setPositiveButton(action,(dialog,which)->task(()->{
+      int id=d.getInt("id");
+      if((remove||!paused)&&id==device&&up)stop();
+      JSONObject req=new JSONObject().put("deviceId",id);
+      if(remove){request("device/remove",req);if(id==boundId())bind(0);if(id==device)device=0;}
+      else request("device/pause",req.put("paused",!paused));
+      JSONObject inv=deviceInventory();ui(()->drawDevices(inv));note(action+"成功");
+    })).show();
   }
   void updateLine(){
     Object item=nodes.getSelectedItem();
@@ -157,6 +242,7 @@ public final class MainActivity extends Activity implements Tunnel {
     menu=add(box,new LinearLayout(this));menu.setOrientation(1);section(menu,"我的 OLVU");
     for(String[] row:new String[][]{{"首页","home"},{"节点线路","routes"},{"个人中心","member"},{"软件设置","settings"}})
       secondary(button(menu,row[0]+"   ›",()->screen(row[1])));
+    secondary(button(menu,"设备管理   ›",this::openDevices));
     secondary(button(menu,"网页用户中心   ↗",this::webAccount));
 
     routes=add(box,new LinearLayout(this));routes.setOrientation(1);section(routes,"节点线路");
@@ -174,16 +260,21 @@ public final class MainActivity extends Activity implements Tunnel {
     title(mc,"剩余流量",12).setTextColor(MUTED);
     quota=title(mc,"—",28);quota.setTypeface(MEDIUM);quota.setTextColor(BLUE);
     button(mc,"续费会员",this::webAccount);
+    secondary(button(mc,"设备管理",this::openDevices));
     secondary(button(mc,"订单与账户管理",this::webAccount));
 
     settings=add(box,new LinearLayout(this));settings.setOrientation(1);section(settings,"软件设置");
     LinearLayout sc=card(settings);title(sc,"本机设备",12).setTextColor(MUTED);deviceInfo=title(sc,deviceName,16);
     secondary(button(sc,"绑定已有手机设备",()->{if(up||busy){note("请先断开连接");return;}task(()->{JSONObject a=request("desktop",null);ui(()->chooseMobile(a,false));});}));
+    secondary(button(sc,"设备管理",this::openDevices));
     title(sc,"智能：按原有 IPv4 规则分流；全局：通过隧道转发。切换模式前请先断开。",13);
     title(sc,"连接状态以实际握手为准。断开期间可能使用普通网络。",13).setTextColor(MUTED);
     secondary(button(sc,"刷新套餐和节点",()->{if(up){note("请先断开再刷新");return;}task(this::load);}));
     sc.addView(logout,new LinearLayout.LayoutParams(-1,-2));secondary(logout);
-    center(settings,"OLVU 3.0 · UI 8",12).setTextColor(MUTED);
+    center(settings,"OLVU 3.0 · UI 9",12).setTextColor(MUTED);
+    devicePage=add(box,new LinearLayout(this));devicePage.setOrientation(1);section(devicePage,"设备管理");
+    secondary(button(devicePage,"刷新设备",this::openDevices));
+    deviceCards=add(devicePage,new LinearLayout(this));deviceCards.setOrientation(1);deviceCards.setPadding(0,0,0,0);
   }
 
   int dp(int n) {
@@ -570,13 +661,13 @@ public final class MainActivity extends Activity implements Tunnel {
           int capacity=fresh.getInt("slots");
           MobileDevicePolicy.Decision selection=MobileDevicePolicy.resolve(all,capacity,deviceName,boundId(),allowNew);
           switch(selection.action){
-            case PAUSED: throw new Refused("本机设备已暂停，请在官网恢复授权，或在设置中绑定本机旧手机记录");
-            case FULL: throw new Refused("设备名额已满（"+all.size()+"/"+capacity+"），请在官网管理闲置设备；不要删除正在用的电脑设备");
+            case PAUSED: throw new Refused("本机设备已暂停，请在设备管理中恢复授权，或在设置中绑定本机旧手机记录");
+            case FULL: throw new Refused("设备名额已满（"+all.size()+"/"+capacity+"），请在设备管理中解绑闲置设备；不要删除正在用的电脑设备");
             case CHOOSE:
               note("发现旧 Android 设备，请确认绑定本机记录");
               ui(()->chooseMobile(fresh,true));return;
             case CREATE:
-              device=request("device/add",new JSONObject().put("name",deviceName)).getInt("deviceId");break;
+              device=request("device/add",new JSONObject().put("name",deviceName).put("meta",deviceMeta())).getInt("deviceId");break;
             case REUSE: device=selection.id;break;
             default: throw new Refused("无法确认本机设备");
           }
@@ -585,7 +676,7 @@ public final class MainActivity extends Activity implements Tunnel {
           JSONObject p =
               request(
                   "desktop/profile",
-                  new JSONObject().put("deviceId", device).put("nodeId", nodeId));
+                  new JSONObject().put("deviceId", device).put("nodeId", nodeId).put("meta",deviceMeta()));
           revision = p.getString("revision");
           serverKey = p.getString("publicKey");
           String priv = p.getString("privateKey"),

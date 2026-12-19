@@ -241,7 +241,8 @@ try {
     "admin",
   );
   const auth = { Authorization: "Bearer " + g.secret };
-  await call("device/add", { name: "phone" }, buyer);
+  const meta = { platform: "ANDROID", model: "Test Phone", clientVersion: "3.0.0-test" };
+  await call("device/add", { name: "phone", meta }, buyer);
   const ping = { batch: randomUUID(), samples: [] };
   const peer = (await call("sync", ping, "", 200, auth)).peers[0];
   const device = (await call("user", null, buyer)).access.devices[0];
@@ -249,7 +250,44 @@ try {
   assert.match(await call(path + "?format=wg"), /PrivateKey/);
   assert.equal(JSON.parse(await call(path)).proxies[0].type, "wireguard");
   const detail = { nodeId: g.id, deviceId: device.id };
-  const profile = await call("desktop/profile", detail, buyer);
+  const profile = await call("desktop/profile", { ...detail, meta }, buyer);
+  const inventory = await call("device/list", null, buyer);
+  assert.equal(inventory.deviceManagement, 1);
+  assert.equal(inventory.devices.length, 1);
+  const original = inventory.devices[0];
+  assert.equal(original.platform, "ANDROID");
+  assert.equal(original.model, "Test Phone");
+  assert.equal(original.clientVersion, meta.clientVersion);
+  assert.ok(original.created && original.lastClientAt);
+  for (const secret of ["url","nonce","tokenHash","privateKey","publicKey"])
+    assert.ok(!Object.hasOwn(original, secret));
+  const stored = await db.device.findUniqueOrThrow({ where: { id: device.id } });
+  await call("device/rename", { deviceId: device.id, label: " My phone " }, buyer);
+  const renamed = (await call("device/list", null, buyer)).devices[0];
+  assert.equal(renamed.name, "phone");
+  assert.equal(renamed.displayName, "My phone");
+  const persisted = await db.device.findUniqueOrThrow({ where: { id: device.id } });
+  for (const key of ["nonce","tokenHash","publicKey","name","memberId"]) assert.equal(persisted[key],stored[key]);
+  assert.equal((await call("user", null, buyer)).access.devices[0].url, device.url);
+  await call("device/rename", {deviceId:device.id,label:" ".repeat(10)}, buyer, 400);
+  await call("desktop/profile", {...detail,meta:{...meta,platform:"UNKNOWN"}}, buyer, 400);
+  const outsider = await db.member.findUniqueOrThrow({where:{email:first}});
+  await db.access.create({data:{memberId:outsider.id,title:"Test",until:new Date(Date.now()+3600000),quota:1000000n,tier:1,slots:1}});
+  try {
+    assert.equal((await call("device/list",null,first)).devices.length,0);
+    await call("device/rename",{deviceId:device.id,label:"stolen"},first,404);
+    await call("device/remove",{deviceId:device.id},first,404);
+    const old = await call("device/add",{name:"legacy-device"},first);
+    assert.equal((await call("device/list",null,first)).devices[0].platform,null);
+    await call("device/add",{name:"another"},first,400);
+    await call("device/pause",{deviceId:old.deviceId,paused:true},first);
+    await call("device/add",{name:"another"},first,400);
+    await call("device/remove",{deviceId:old.deviceId},first);
+    assert.equal((await call("device/list",null,first)).devices.length,0);
+    assert.equal((await call("device/list",null,buyer)).devices[0].label,"My phone");
+  } finally {
+    await db.access.delete({where:{memberId:outsider.id}});
+  }
   assert.equal(profile.host, "node.invalid");
   assert.equal(profile.privateKey.length, 44);
   assert.equal(

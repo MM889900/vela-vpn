@@ -12,7 +12,7 @@ import {
   seal,
   type Tx,
 } from "./core";
-import { link, online } from "./network";
+import { deviceSummary, link, online } from "./network";
 import { providerReady } from "./payment";
 export async function catalog() {
   const [settings, plans, nodes] = await Promise.all([
@@ -145,13 +145,8 @@ export async function account(m: Member, page: number) {
     },
     access: access && {
       ...access,
-      devices: access.devices.map((d) => ({
-        id: d.id,
-        name: d.name,
-        paused: d.paused,
-        seen: d.seen,
-        url: link(d),
-      })),
+      deviceManagement: 1,
+      devices: access.devices.map((d) => ({ ...deviceSummary(d), url: link(d) })),
     },
     sales,
     earnings,

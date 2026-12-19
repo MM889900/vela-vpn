@@ -13,7 +13,7 @@ import { principal, auth } from "../lib/auth";
 import { purchase, callback } from "../lib/payment";
 import { account, catalog, withdraw } from "../lib/account";
 import { helpdesk } from "../lib/helpdesk";
-import { desktop, devices, sync, subscription } from "../lib/network";
+import { desktop, deviceList, devices, sync, subscription } from "../lib/network";
 import { enroll, installer } from "../lib/enrollment";
 import { administer, report, nodeStatus } from "../lib/admin";
 export default defineEventHandler(async (e) => {
@@ -77,6 +77,7 @@ export default defineEventHandler(async (e) => {
         if (post && action === "create") await limit(e, "ticket:" + m.id, 5);
         return helpdesk(m, action, post, body, page);
       }
+      if (!post && path === "device/list") return deviceList(m.id);
       if (!post && path === "desktop") return desktop(m.id);
       if (post && path === "desktop/profile") return desktop(m.id, body);
       if (!post && path === "user") return account(m, page);
