@@ -28,12 +28,13 @@ final class MobileShop {
     int period=1, orderPage=1, detailPage=1, tries=0;
     String requestId="", requestChoice="";
     boolean foreground;
-    final Runnable poll=()->{
+    final Runnable poll=this::pollTick;
+    private void pollTick(){
         if(foreground && a.signedIn && "order".equals(a.page) && pending() && tries<18){
             if(a.busy){schedule(3000);return;}
             tries++;refreshOrder();
         }
-    };
+    }
     private static final class Method {
         final String label, channel, id;final long bps,fixed;
         Method(String label,String channel,String id,long bps,long fixed){this.label=label;this.channel=channel;this.id=id;this.bps=bps;this.fixed=fixed;}
@@ -56,7 +57,7 @@ final class MobileShop {
     void loading(LinearLayout p,String title){heading(p,title);quiet(p,"正在获取平台数据…");}
     void open(){
         if(!a.signedIn||a.busy)return;
-        a.screen("renew");loading(renew,"套餐续费");
+        a.screen("renew");loading(renew,"套餐续费");a.secondary(a.button(renew,"重试加载",this::open));
         a.task(()->{
             JSONObject data=a.request("user?page=1",null);
             a.ui(()->{if(!a.signedIn)return;catalog=data;methods=methods(data);a.updateAccount(data);drawPlans();});
@@ -170,7 +171,7 @@ final class MobileShop {
     void openOrders(int p){
         if(!a.signedIn||a.busy)return;
         orderPage=Math.max(1,p);int target=orderPage;
-        a.screen("orders");loading(orders,"订单记录");
+        a.screen("orders");loading(orders,"订单记录");a.secondary(a.button(orders,"重试加载",()->openOrders(target)));
         a.task(()->{JSONObject d=a.request("user?page="+target,null);a.ui(()->{if(a.signedIn&&"orders".equals(a.page)){a.updateAccount(d);drawOrders(d,target);}});a.note("");});
     }
     void drawOrders(JSONObject d,int p){
@@ -238,7 +239,9 @@ final class MobileShop {
         if(a.busy||!a.signedIn||visibleOrder==null)return;
         String id=value(visibleOrder,"id");int p=detailPage;
         a.task(()->{
-            JSONObject data=a.request("user?page="+p,null);
+            JSONObject data;
+            try {data=a.request("user?page="+p,null);}
+            catch(Exception e){a.ui(()->{if(visibleOrder!=null&&id.equals(value(visibleOrder,"id")))schedule(8000);});throw e;}
             JSONObject found=find(data,id);if(found==null&&p!=1){data=a.request("user?page=1",null);found=find(data,id);}
             JSONObject result=found, latest=data;
             a.ui(()->{

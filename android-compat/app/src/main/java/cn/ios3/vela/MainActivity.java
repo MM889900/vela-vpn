@@ -477,7 +477,9 @@ public final class MainActivity extends Activity implements Tunnel {
           try {
             t.run();
           } catch (Exception e) {
-            note(e instanceof Refused ? e.getMessage() : "请求失败，请检查网络、节点和平台地址");
+            String error=e instanceof Refused ? e.getMessage() : "请求失败，请检查网络、节点和平台地址";
+            note(error);
+            ui(()->{if("checkout".equals(page)||"renew".equals(page)||"orders".equals(page)||"order".equals(page))Toast.makeText(this,error,Toast.LENGTH_LONG).show();});
           } finally {
             ui(
                 () -> {
@@ -729,7 +731,12 @@ public final class MainActivity extends Activity implements Tunnel {
               () -> {
                 signedIn=true;menuEmail.setText(user);memberEmail.setText(user);screen("home");
               });
-          load();
+          try{load();}
+          catch(Refused ex){
+            JSONObject data=request("user?page=1",null);
+            ui(()->updateAccount(data));
+            note("暂不能连接。可在客户端查看套餐与订单。");
+          }
         });
   }
 
