@@ -42,8 +42,14 @@ public partial class Shell {
  if(list.Children.Count==0)Add(list,T("没有可用的匹配线路。"));}
  search.TextChanged+=(_,_)=>Draw();Draw();if(active||next>0)Note("切换线路前请先断开连接。");
  }
+ int Protocol=>Math.Clamp(Convert.ToInt32(prefs.GetValue("Protocol",0)),0,3);
+ int usingProtocol;
+ long lastProbe;
  void Settings(){
  StartPage("软件设置");var c=Card(body,true);Add(c,T("连接与设备",15,true));Add(c,T("本机设备",12));
+ var protocols=Card(body,true);Add(protocols,T("连接协议",15,true));
+ var protocol=Add(protocols,new ComboBox{ItemsSource=new[]{"自动选择","WireGuard","VLESS Vision","Shadowsocks"},SelectedIndex=Protocol,IsEnabled=!active&&next==0,Padding=new Thickness(8)});
+ protocol.SelectionChanged+=(_,_)=>prefs.SetValue("Protocol",protocol.SelectedIndex);
  var combo=Add(c,new ComboBox{Padding=new Thickness(8),Margin=new Thickness(4),IsEnabled=!active&&next==0});
  combo.Items.Add("为本机新建设备");if(plan!=null)foreach(var d in plan.devices.Where(d=>!d.paused&&(d.platform=="WINDOWS"||(string.IsNullOrEmpty(d.platform)&&!d.name.StartsWith("Android-",StringComparison.OrdinalIgnoreCase)))))combo.Items.Add(d);
  combo.SelectedIndex=0;foreach(var d in combo.Items.OfType<Device>())if(d.id==device)combo.SelectedItem=d;
@@ -65,7 +71,7 @@ public partial class Shell {
  attempts=0;if(active||next>0||Tunnel.Leftover()){await Stop();return;}
  await Connect(false);}
  async Task Connect(bool retry){
- if(!Tunnel.Installed)throw new Exception("未检测到 WireGuard，请完成官方组件安装。");
+ if(Protocol==1&&!Tunnel.Installed)throw new Exception("未检测到 WireGuard，请完成官方组件安装。");
  Note("正在核对会员和设备…");
  int old=device;await Load();
  if(plan.Expires<=DateTime.UtcNow||long.Parse(plan.used)>=long.Parse(plan.quota))throw new Denied("套餐已到期或流量已用尽。");
@@ -77,12 +83,31 @@ public partial class Shell {
  var p=await api.Call<Profile>("desktop/profile",new SelectProfile{deviceId=device,nodeId=node.id});
  if(node.host!=p.host||node.publicKey!=p.publicKey||node.port!=p.port||retry&&revision!=p.revision)throw new Denied("授权或节点已变化，请刷新。");
  chosen=node;revision=p.revision;start=Tunnel.Stamp();Note("正在配置隧道…");
- try{await Task.Run(()=>Tunnel.Start(p,smart));}
- catch{active=Tunnel.Leftover();if(page=="首页")Home();throw;}
- active=true;ready=false;verified=Tunnel.Stamp();sample=0;next=0;
- if(page=="首页")Home();Note("等待 WireGuard 握手…");}
+ var mode=Protocol;
+ foreach(var candidate in mode==0?new[]{1,2,3}:new[]{mode}){
+    if(candidate==1&&!Tunnel.Installed||candidate==2&&!(p.proxy?.vlessPort>0)||candidate==3&&!(p.proxy?.ssPort>0))continue;
+    try{
+        Note("正在验证 "+new[]{"","WireGuard","VLESS","Shadowsocks"}[candidate]);
+        start=Tunnel.Stamp();
+        if(candidate==1){
+            await Task.Run(()=>Tunnel.Start(p,smart));
+            if(mode==0&&p.proxy!=null){
+                bool ok=false;
+                for(int i=0;i<12;i++){await Task.Delay(1000);if(await Task.Run(()=>Tunnel.Connected(chosen.publicKey,start))){ok=true;break;}}
+                if(!ok)throw new Exception("握手超时");
+            }
+        }else await ProxyEngine.Start(p,smart,candidate);
+        usingProtocol=candidate;active=true;ready=candidate!=1;verified=lastProbe=Tunnel.Stamp();sample=0;next=0;
+        if(page=="首页")Home();Note(ready?"已连接":"等待 WireGuard 握手…");return;
+    }catch{
+        if(candidate==1&&Tunnel.Leftover())await Task.Run(Tunnel.Stop);
+        if(candidate!=1)ProxyEngine.Stop();
+        if(mode!=0)throw;
+    }
+ }
+ throw new Exception("所选协议不可用或连接超时，请检查节点设置。");}
  async Task Stop(){
- next=0;ready=false;Update();await Task.Run(Tunnel.Stop);active=false;
+ next=0;ready=false;Update();if(ProxyEngine.Running)ProxyEngine.Stop();else await Task.Run(Tunnel.Stop);active=false;
  if(api!=null&&page=="首页"){Home();Note("");}else Note("已断开");Update();}
  void Schedule(){
  if(!active&&Pref("Retry")&&attempts<5){next=Tunnel.Stamp()+(5L<<attempts++);if(page=="首页")Home();Note("网络异常，等待自动恢复。");}}
@@ -100,10 +125,12 @@ public partial class Shell {
  if(!fresh.Valid(device,chosen,revision))throw new Denied("当前设备或线路授权已失效");
  plan=fresh;Quota();verified=Tunnel.Stamp();}
  catch(Denied){throw;}catch{if(Tunnel.Stamp()-verified>=60)throw new Denied("无法核实授权，已停止连接。");}}
- var ok=await Task.Run(()=>Tunnel.Connected(chosen.publicKey,start));
+ bool ok;
+ if(usingProtocol==1)ok=await Task.Run(()=>Tunnel.Connected(chosen.publicKey,start));
+ else {ok=ProxyEngine.Running;if(now-lastProbe>=20){lastProbe=now;ok=await ProxyEngine.Probe();}}
  if(!ok){if(ready||now-start>45)throw new Exception("线路没有有效握手");return;}
  if(!ready){ready=true;attempts=0;if(page=="首页"){Home();Note("");}else Note("已连接 · "+chosen.name);}
- var bytes=await Task.Run(Tunnel.Usage);
+ var bytes=usingProtocol==1?await Task.Run(Tunnel.Usage):ProxyEngine.Usage();
  if(bytes!=null){if(sample>0&&now>sample)rate.Text=Tunnel.Rate(bytes[0]-rx,bytes[1]-tx,now-sample);rx=bytes[0];tx=bytes[1];sample=now;}
  Update();
  if(active&&pending!=""&&now>=poll){try{await CheckOrder();}catch{Note("订单查询失败，请稍后刷新。");}}
@@ -112,5 +139,3 @@ public partial class Shell {
  Note(ex.Message);
  }finally{checking=false;}}
 }
-
-

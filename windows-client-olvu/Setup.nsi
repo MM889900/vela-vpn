@@ -4,10 +4,10 @@ Unicode true
 !ifndef BUILD
 !define BUILD "publish"
 !endif
-Name "OLVU UI Preview"
-OutFile "OLVU-Setup-UI-Preview.exe"
+Name "OLVU RC1"
+OutFile "OLVU-Setup-RC1.exe"
 RequestExecutionLevel admin
-InstallDir "$PROGRAMFILES64\OLVUUiPreview"
+InstallDir "$PROGRAMFILES64\OlvuRC1"
 SetCompressor /SOLID zlib
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
@@ -22,7 +22,7 @@ ${IfNot} ${RunningX64}
 ${EndIf}
 SetRegView 64
 SetShellVarContext all
-StrCpy $INSTDIR "$PROGRAMFILES64\OLVUUiPreview"
+StrCpy $INSTDIR "$PROGRAMFILES64\OlvuRC1"
 IfFileExists "$PROGRAMFILES64\WireGuard\wireguard.exe" 0 need
 IfFileExists "$PROGRAMFILES64\WireGuard\wg.exe" ready
 need:
@@ -45,9 +45,9 @@ ready:
 SetOutPath "$INSTDIR"
 File /r "${BUILD}\*.*"
 WriteUninstaller "$INSTDIR\Uninstall.exe"
-CreateShortcut "$DESKTOP\OLVU UI Preview.lnk" "$INSTDIR\Vela.exe"
-WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OLVUUiPreview" "DisplayName" "OLVU UI Preview"
-WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OLVUUiPreview" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+CreateShortcut "$DESKTOP\OLVU RC1.lnk" "$INSTDIR\Vela.exe"
+WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1" "DisplayName" "OLVU RC1"
+WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 Section "Uninstall"
 SetRegView 64
@@ -55,8 +55,8 @@ SetShellVarContext all
 MessageBox MB_OKCANCEL "请确认已断开并退出 OLVU。保留共享的 WireGuard 组件。" IDOK go
 Abort
 go:
-Delete "$DESKTOP\OLVU UI Preview.lnk"
-DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OLVUUiPreview"
+Delete "$DESKTOP\OLVU RC1.lnk"
+DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1"
 
 !include "files.nsh"
 Delete "$INSTDIR\Uninstall.exe"

@@ -61,3 +61,47 @@ jobs:
       - run: npm run seed
       - run: npm run build
       - run: npm test
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: windows-client-olvu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run existing routing, authorization and commerce tests
+        run: dotnet run --project tests/Tests.csproj -c Release
+      - name: Compile Windows UI preview
+        run: dotnet publish Vela.csproj -c Release -r win-x64 --self-contained true -o ../windows-qa
+      - name: Add source and runtime licenses
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE,APNIC.txt,QRCoder-LICENSE.txt ../windows-qa
+          $runtime = Get-ChildItem "$HOME/.nuget/packages/microsoft.netcore.app.runtime.win-x64" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          Copy-Item "$($runtime.FullName)/LICENSE.TXT","$($runtime.FullName)/THIRD-PARTY-NOTICES.TXT" ../windows-qa
+          $wpf = Get-ChildItem "$HOME/.nuget/packages/microsoft.windowsdesktop.app.runtime.win-x64" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          Copy-Item "$($wpf.FullName)/LICENSE" ../windows-qa/WPF-LICENSE
+          Get-FileHash ../windows-qa/Vela.exe -Algorithm SHA256 | Format-List
+          (Get-FileHash ../windows-qa/Vela.exe -Algorithm SHA256).Hash + "  Vela.exe" | Set-Content ../windows-qa/SHA256SUMS.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-windows
+          run-id: 50510570777
+          github-token: ${{ github.token }}
+      - name: Build and verify full x64 installer
+        run: |
+          Copy-Item ../engines/out/olvu-core.exe,../engines/out/COPYING ../windows-qa
+          python manifest.py ../windows-qa
+          if (!(Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DBUILD=..\windows-qa Setup.nsi
+          if ($LASTEXITCODE -ne 0) { throw "NSIS build failed" }
+          (Get-FileHash OLVU-Setup-RC1.exe).Hash | Set-Content SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OLVU-Windows-RC
+          path: |
+            windows-client-olvu/OLVU-Setup-RC1.exe
+            windows-client-olvu/SHA256.txt

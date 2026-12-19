@@ -70,8 +70,14 @@ public class Plan
                               n.port == node.port);
     }
 }
+public class ProxySettings
+{
+    public int vlessPort, ssPort;
+    public string uuid, password, serverPassword, serverName, realityKey, shortId;
+}
 public class Profile
 {
+    public ProxySettings proxy;
     public string address, privateKey, publicKey, host, revision;
     public int port;
     public static bool Host(string s)
@@ -85,7 +91,7 @@ public class Profile
                Convert.ToBase64String(Convert.FromBase64String(s)) == s;
     }
     // Never pass arbitrary configuration or script directives from a server to a privileged service.
-    private static string SplitRoutes()
+    public static string SplitRoutes()
     {
         // Embedded only. Never read an editable route file from the installation folder.
         var b = new StringBuilder("::/1, 8000::/1");
@@ -137,7 +143,7 @@ public class Login
 }
 public class ClientMeta
 {
-    public string platform = "WINDOWS", model = "Windows " + Environment.OSVersion.Version + " / " + System.Runtime.InteropServices.RuntimeInformation.OSArchitecture, clientVersion = "3.0.0-alpha.13";
+    public string platform = "WINDOWS", model = "Windows " + Environment.OSVersion.Version + " / " + System.Runtime.InteropServices.RuntimeInformation.OSArchitecture, clientVersion = "3.0.0-rc.1";
 }
 public class DeviceInventory
 {
