@@ -21,6 +21,8 @@ public final class MainActivity extends Activity implements Tunnel {
   final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor();
   final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER);
   GoBackend backend;
+  volatile int protocol, running;
+  long probeAt;
   LinearLayout box, home;
   LoginView login;
   FrameLayout header;
@@ -182,7 +184,7 @@ public final class MainActivity extends Activity implements Tunnel {
     String model=(""+Build.MANUFACTURER+" "+Build.MODEL).replaceAll("[\\p{Cntrl}]","").trim();
     if(model.isEmpty())model="Android";
     if(model.length()>100)model=model.substring(0,100);
-    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-olvu-ui-13");
+    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-rc.1");
   }
   JSONObject deviceInventory() throws Exception {
     if(account!=null&&account.optInt("deviceManagement")==1)return request("device/list",null);
@@ -402,11 +404,25 @@ public final class MainActivity extends Activity implements Tunnel {
     LinearLayout sc=card(settings);title(sc,"本机设备",12).setTextColor(MUTED);deviceInfo=title(sc,deviceName,16);
     menuRow(sc,"devices","绑定已有手机设备",()->{if(up||busy){note("请先断开连接");return;}task(()->{JSONObject a=request("desktop",null);ui(()->chooseMobile(a,false));});},true);
     menuRow(sc,"devices","设备管理",this::openDevices,false);
+    LinearLayout protocols=card(settings);
+    title(protocols,"连接协议",15).setTypeface(MEDIUM);
+    String[] names={"自动选择","WireGuard","VLESS Vision","Shadowsocks"};
+    SharedPreferences options=getSharedPreferences("transport",MODE_PRIVATE);
+    protocol=options.getInt("protocol",0);
+    if(protocol<0||protocol>3)protocol=0;
+    Button selectProtocol=button(protocols,names[protocol],()->{});
+    secondary(selectProtocol);
+    selectProtocol.setOnClickListener(v->{
+      if(up||busy){note("切换协议前请先断开");return;}
+      new AlertDialog.Builder(this).setTitle("连接协议").setSingleChoiceItems(names,protocol,(dialog,index)->{
+        protocol=index;options.edit().putInt("protocol",index).apply();selectProtocol.setText(names[index]);dialog.dismiss();
+      }).show();
+    });
     LinearLayout prefs=card(settings);menuRow(prefs,"routes","刷新套餐和节点",()->{if(up){note("请先断开再刷新");return;}task(this::load);},true);
     menuRow(prefs,"member","网页用户中心",this::webAccount,false);
     title(settings,"智能分流按原有 IPv4 规则判断。切换模式前请先断开。",13).setTextColor(MUTED);
     settings.addView(logout,new LinearLayout.LayoutParams(-1,-2));secondary(logout);
-    center(settings,"OLVU 3.0 · UI 12",12).setTextColor(MUTED);
+    center(settings,"OLVU 3.0 · RC1",12).setTextColor(MUTED);
     devicePage=add(box,new LinearLayout(this));devicePage.setOrientation(1);devicePage.setPadding(0,0,0,0);section(devicePage,"设备管理");
     secondary(button(devicePage,"刷新设备",this::openDevices));
     deviceCards=add(devicePage,new LinearLayout(this));deviceCards.setOrientation(1);deviceCards.setPadding(0,0,0,0);
@@ -847,8 +863,36 @@ public final class MainActivity extends Activity implements Tunnel {
                   + "\nAllowedIPs="+allowed(splitMode)+"\nPersistentKeepalive=25\n";
           Config cfg = Config.parse(new ByteArrayInputStream(text.getBytes(UTF_8)));
           started = verified = System.currentTimeMillis();sampleAt=0;sampleRx=0;sampleTx=0;trafficText="↓ — Mbps    ↑ — Mbps";
-          if (!closed) backend.setState(this, Tunnel.State.UP, cfg);
-          note("隧道启动，等待握手…");
+          JSONObject proxy=p.optJSONObject("proxy");
+          for(int candidate:protocol==0?new int[]{1,2,3}:new int[]{protocol}){
+            if(closed)return;
+            if(candidate!=1&&(proxy==null||proxy.optInt(candidate==2?"vlessPort":"ssPort")<=0))continue;
+            running=candidate;started=System.currentTimeMillis();
+            try{
+              if(candidate==1){
+                backend.setState(this,Tunnel.State.UP,cfg);
+                if(protocol==0&&proxy!=null&&(proxy.optInt("ssPort")>0||proxy.optInt("vlessPort")>0)){
+                  boolean ok=false;
+                  for(int t=0;t<12&&!closed;t++){
+                    Thread.sleep(1000);
+                    Statistics stat=backend.getStatistics(this);
+                    for(com.wireguard.crypto.Key k:stat.peers())if(stat.peer(k).latestHandshakeEpochMillis()>=started-2000)ok=true;
+                    if(ok)break;
+                  }
+                  if(!ok)throw new IOException("timeout");
+                }
+                note("隧道启动，等待握手…");return;
+              }
+              note("正在验证 "+(candidate==2?"VLESS":"Shadowsocks"));
+              OlvuVpn.launch(this,p,candidate,allowed(splitMode));
+              up=true;ready=true;verified=probeAt=System.currentTimeMillis();ui(this::render);note("");return;
+            }catch(Exception failure){
+              if(candidate==1){if(up)backend.setState(this,Tunnel.State.DOWN,null);}
+              else OlvuVpn.halt();
+              up=false;ready=false;
+            }
+          }
+          throw new Refused("所选协议不可用或无法验证连接，请检查节点设置");
         });
   }
 
@@ -857,11 +901,15 @@ public final class MainActivity extends Activity implements Tunnel {
     long now = System.currentTimeMillis();
     try {
       if (now >= expires) throw new Refused("套餐到期");
-      Statistics stats = backend.getStatistics(this);
+      Statistics stats = running==1?backend.getStatistics(this):null;
       long seen = 0;
-      for (com.wireguard.crypto.Key k : stats.peers())
+      if(stats!=null)for (com.wireguard.crypto.Key k : stats.peers())
         seen = Math.max(seen, stats.peer(k).latestHandshakeEpochMillis());
       boolean valid = seen > 0 && seen >= started - 2000 && now - seen < 180000;
+      if(stats==null){
+        if(now-probeAt>=20000){if(!OlvuVpn.probe())throw new Refused("代理连接中断");probeAt=now;}
+        valid=true;
+      }
       ready=valid;ui(this::render);
       if (!valid && now - started > 60000) throw new Refused("无法确认节点握手");
       if (now - verified > 15000) {
@@ -876,13 +924,14 @@ public final class MainActivity extends Activity implements Tunnel {
             || !serverKey.equals(n.getString("publicKey"))) throw new Refused("设备或节点已变更");
         verified = now;ui(()->showQuota(a));
       }
+      if(stats==null)return;
       long rx=stats.totalRx(),tx=stats.totalTx();
       if(valid&&sampleAt>0&&now>sampleAt&&rx>=sampleRx&&tx>=sampleTx){
         double down=(rx-sampleRx)*8.0/((now-sampleAt)*1000.0),upRate=(tx-sampleTx)*8.0/((now-sampleAt)*1000.0);
         trafficText=String.format(Locale.ROOT,"↓ %.2f Mbps    ↑ %.2f Mbps",down,upRate);
       }
       sampleAt=now;sampleRx=rx;sampleTx=tx;
-      ui(()->{render();if(valid&&"home".equals(page)&&"隧道启动，等待握手…".contentEquals(message.getText()))note("");});
+      ui(()->{render();if(ready&&"home".equals(page)&&"隧道启动，等待握手…".contentEquals(message.getText()))note("");});
     } catch (Exception e) {
       ready=false;ui(this::render);
       if (e instanceof Refused || now - verified > 65000) {
@@ -901,11 +950,13 @@ public final class MainActivity extends Activity implements Tunnel {
   }
 
   public void onStateChange(Tunnel.State s) {
+    if(running>1)return;
     up = s == Tunnel.State.UP;
     ready=false;ui(this::render);
   }
 
   void stop() throws Exception {
+    if(running>1){OlvuVpn.halt();up=false;ready=false;running=0;ui(this::render);return;}
     if (up) backend.setState(this, Tunnel.State.DOWN, null);
   }
 
@@ -923,4 +974,3 @@ public final class MainActivity extends Activity implements Tunnel {
     super.onDestroy();
   }
 }
-

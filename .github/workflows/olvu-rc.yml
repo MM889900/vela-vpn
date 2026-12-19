@@ -105,3 +105,65 @@ jobs:
           path: |
             windows-client-olvu/OLVU-Setup-RC1.exe
             windows-client-olvu/SHA256.txt
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android-compat
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-android
+          run-id: 50510570777
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Verify reinstall, device selection, quota and safe errors
+        run: |
+          mkdir -p /tmp/olvu-policy
+          javac -encoding UTF-8 -d /tmp/olvu-policy app/src/main/java/cn/ios3/vela/MobileDevicePolicy.java tests/MobileDevicePolicyTest.java
+          java -cp /tmp/olvu-policy cn.ios3.vela.MobileDevicePolicyTest
+      - name: Test native renewal prices, channels, eligibility and checkout URL validation
+        run: |
+          mkdir -p /tmp/olvu-commerce
+          javac -encoding UTF-8 -d /tmp/olvu-commerce app/src/main/java/cn/ios3/vela/MobileCommercePolicy.java tests/MobileCommercePolicyTest.java
+          java -cp /tmp/olvu-commerce cn.ios3.vela.MobileCommercePolicyTest
+      - name: Test category palette and support draft limits
+        run: |
+          mkdir -p /tmp/olvu-support
+          javac -encoding UTF-8 -d /tmp/olvu-support app/src/main/java/cn/ios3/vela/MenuPalette.java app/src/main/java/cn/ios3/vela/MobileSupportPolicy.java tests/MobileMenuSupportTest.java
+          java -cp /tmp/olvu-support cn.ios3.vela.MobileMenuSupportTest
+      - run: gradle --no-daemon :app:assembleDebug
+      - name: Verify package, minimum Android API, branded label and signature
+        run: |
+          set -euo pipefail
+          mkdir -p qa
+          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-RC1.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-RC1.apk | tee qa/metadata.txt
+          grep -F "versionName='3.0.0-rc.1'" qa/metadata.txt
+          grep -F "sdkVersion:'26'" qa/metadata.txt
+          grep -F "name='cn.ios3.vela.compat'" qa/metadata.txt
+          grep -F "OLVU" qa/metadata.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-RC1.apk
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            unzip -Z1 qa/OLVU-Android-RC1.apk | grep -Fx "lib/$abi/libolvu.so"
+          done
+          unzip -t qa/OLVU-Android-RC1.apk
+          (cd qa && sha256sum OLVU-Android-RC1.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OLVU-Android-RC1
+          path: android-compat/qa
+          retention-days: 14
