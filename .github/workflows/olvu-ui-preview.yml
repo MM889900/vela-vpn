@@ -1,0 +1,76 @@
+name: OLVU UI preview QA
+on:
+  push:
+    branches: [feature/olvu-ui-preview]
+    paths: ['android-compat/**', 'windows-client-olvu/**', '.github/workflows/olvu-ui-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android-compat
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: gradle --no-daemon :app:assembleDebug
+      - name: Verify package, minimum Android API, branded label and signature
+        run: |
+          set -euo pipefail
+          mkdir -p qa
+          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-UI-Preview.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-UI-Preview.apk | tee qa/metadata.txt
+          grep -F "sdkVersion:'26'" qa/metadata.txt
+          grep -F "name='cn.ios3.vela.compat'" qa/metadata.txt
+          grep -F "OLVU" qa/metadata.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-UI-Preview.apk
+          unzip -t qa/OLVU-Android-UI-Preview.apk
+          (cd qa && sha256sum OLVU-Android-UI-Preview.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OLVU-Android-UI-Preview
+          path: android-compat/qa
+          retention-days: 14
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: windows-client-olvu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run existing routing, authorization and commerce tests
+        run: dotnet run --project tests/Tests.csproj -c Release
+      - name: Compile Windows UI preview
+        run: dotnet publish Vela.csproj -c Release -r win-x64 --self-contained true -o ../windows-qa
+      - name: Add source and runtime licenses
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE,APNIC.txt,QRCoder-LICENSE.txt ../windows-qa
+          $runtime = Get-ChildItem "$HOME/.nuget/packages/microsoft.netcore.app.runtime.win-x64" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          Copy-Item "$($runtime.FullName)/LICENSE.TXT","$($runtime.FullName)/THIRD-PARTY-NOTICES.TXT" ../windows-qa
+          $wpf = Get-ChildItem "$HOME/.nuget/packages/microsoft.windowsdesktop.app.runtime.win-x64" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          Copy-Item "$($wpf.FullName)/LICENSE" ../windows-qa/WPF-LICENSE
+          Get-FileHash ../windows-qa/Vela.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OLVU-Windows-UI-Preview
+          path: windows-qa
+          retention-days: 14

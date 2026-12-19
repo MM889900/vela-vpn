@@ -1,3 +1,7 @@
+# OLVU UI Preview (Android)
+
+兼容测试版包名和平台保持不变；界面升级、版本码 4。保留 API 26 和现有分流规则，测试签名与旧 APK 可能不同，未正式发布。
+
 # Vela Android 3.0 Alpha 3 兼容测试版
 
 保留 Alpha 2 的平台、WireGuard、账密登录、套餐/设备/节点授权、智能/全局切换。
@@ -12,3 +16,4 @@ Gradle 8.11.1，JDK 17，启用 core library desugaring。替换 Android 旧版�
 构建：在本目录执行 gradle :app:assembleDebug。安装 app/build/outputs/apk/debug/app-debug.apk。
 如系统提示错误，记录手机 API 级别与安装错误，禁止关闭手机安全防护来绕过兼容性问题。
 第三方许可见 LICENSE-APACHE.txt 与 NOTICE.txt。
+
