@@ -1,0 +1,46 @@
+name: Publish verified OLVU RC1
+on:
+  push:
+    branches: [feature/olvu-protocols-rc1]
+    paths: ['.github/workflows/publish-olvu-rc1.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: OLVU-Windows-RC
+          run-id: 50510928269
+          github-token: ${{ github.token }}
+          path: win
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50511236758
+          github-token: ${{ github.token }}
+          pattern: 'OLVU-*'
+          path: build
+      - run: |
+          mkdir dist
+          cp win/*.exe build/OLVU-Android-RC1/*.apk dist/
+          cd dist
+          echo 'f9c981d30bf63cc6426b03c19da9d1862c1b944dc7d8eebb3a73c408d395dfd8  OLVU-Setup-RC1.exe' | sha256sum -c -
+          echo '9a26c7055c83f8aec5da63049ae9d8e55f610fe420a8b5bd72476321ea1beab8  OLVU-Android-RC1.apk' | sha256sum -c -
+          cd ../build/OLVU-RC-Source
+          zip -qr ../../dist/OLVU-RC1-Source.zip .
+          cd ../OLVU-Agent-2-RC
+          sha256sum -c SHA256SUMS
+          cp ../OLVU-RC-Source/GPL-3.txt ../../release/README-zh.txt .
+          chmod 755 *.sh olvu-*
+          zip -q ../../dist/OLVU-Agent-2.1.0-rc1-linux-amd64.zip *
+          cd ../../dist
+          sha256sum OLVU-* > SHA256SUMS.txt
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create olvu-v3.0.0-rc.1 dist/* --target 593d95f6f8d5e16e63daf24749b759112fb383fa --prerelease --title 'OLVU 3.0 RC1 · 三协议测试版' --notes 'Windows 10/11 x64 未签名。Android 8+ 调试签名，可能无法覆盖旧版。真实设备、后台稳定性待验收。新增协议需配套平台和测试节点。Agent 部署说明见压缩包，内含 sing-box 的对应源码见 OLVU-RC1-Source.zip。'
