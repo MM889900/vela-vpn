@@ -90,7 +90,9 @@ final class MobileShop {
     }
     TextView text(LinearLayout parent,String s,int size,int color,boolean bold){
         TextView t=a.title(parent,s,size);t.setTextColor(color);t.setTypeface(bold?SEMIBOLD:REGULAR);
-        t.setPadding(0,0,0,0);return t;
+        t.setPadding(0,0,0,0);
+        if(parent.getOrientation()==LinearLayout.HORIZONTAL)t.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+        return t;
     }
     TextView flexible(LinearLayout row,String s,int size,int color,boolean bold){
         TextView t=text(row,s,size,color,bold);t.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));return t;
