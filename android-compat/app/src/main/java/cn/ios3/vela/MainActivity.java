@@ -28,6 +28,8 @@ public final class MainActivity extends Activity implements Tunnel {
   Spinner nodes;
   Button power, refresh, logout, submit;
   String origin, deviceName, nodeId, revision, serverKey;
+  String bindingKey="";
+  TextView deviceInfo;
   int device;
   JSONObject account;
   long started, verified, expires;
@@ -175,12 +177,13 @@ public final class MainActivity extends Activity implements Tunnel {
     secondary(button(mc,"订单与账户管理",this::webAccount));
 
     settings=add(box,new LinearLayout(this));settings.setOrientation(1);section(settings,"软件设置");
-    LinearLayout sc=card(settings);title(sc,"本机设备",12).setTextColor(MUTED);title(sc,deviceName,16);
+    LinearLayout sc=card(settings);title(sc,"本机设备",12).setTextColor(MUTED);deviceInfo=title(sc,deviceName,16);
+    secondary(button(sc,"绑定已有手机设备",()->{if(up||busy){note("请先断开连接");return;}task(()->{JSONObject a=request("desktop",null);ui(()->chooseMobile(a,false));});}));
     title(sc,"智能：按原有 IPv4 规则分流；全局：通过隧道转发。切换模式前请先断开。",13);
     title(sc,"连接状态以实际握手为准。断开期间可能使用普通网络。",13).setTextColor(MUTED);
     secondary(button(sc,"刷新套餐和节点",()->{if(up){note("请先断开再刷新");return;}task(this::load);}));
     sc.addView(logout,new LinearLayout.LayoutParams(-1,-2));secondary(logout);
-    center(settings,"OLVU 3.0 · UI 7",12).setTextColor(MUTED);
+    center(settings,"OLVU 3.0 · UI 8",12).setTextColor(MUTED);
   }
 
   int dp(int n) {
@@ -355,7 +358,7 @@ public final class MainActivity extends Activity implements Tunnel {
                       } catch (Exception ignored) {
                       }
                       cookies.getCookieStore().removeAll();
-                      account = null;
+                      account = null;bindingKey="";device=0;
                       ui(
                           () -> {
                             signedIn=false;nodeIds.clear();nodes.setAdapter(null);plan.setText("");quota.setText("—");homeQuota.setText("剩余流量  —");memberDetails.setText("尚未登录");screen("login");
@@ -414,8 +417,7 @@ public final class MainActivity extends Activity implements Tunnel {
           retrying = false;
         }
       }
-      if (status == 401 || status == 403) throw new Refused("登录或授权失效，请检查账号、套餐和设备");
-      if (status != 200) throw new Refused("平台请求失败 HTTP " + status);
+      if (status != 200) throw new Refused(MobileDevicePolicy.safeError(path,status,readApiMessage(c)));
       try (InputStream in = c.getInputStream()) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
@@ -431,6 +433,69 @@ public final class MainActivity extends Activity implements Tunnel {
     }
   }
 
+  // H3 returns {data:{message:...}}. Limit parsing and only display allowlisted messages.
+  String readApiMessage(HttpURLConnection c) {
+    try(InputStream in=c.getErrorStream()){
+      if(in==null)return "";
+      ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[1024];
+      for(int n;(n=in.read(buf))!=-1;){
+        if(out.size()>8192-n)return "";
+        out.write(buf,0,n);
+      }
+      JSONObject json=new JSONObject(new String(out.toByteArray(),UTF_8));
+      JSONObject details=json.optJSONObject("data");
+      return details==null?"":details.optString("message","");
+    }catch(Exception ignored){return "";}
+  }
+  int boundId(){
+    return bindingKey.isEmpty()?0:getSharedPreferences("device",MODE_PRIVATE).getInt(bindingKey,0);
+  }
+  void bind(int id){
+    if(!bindingKey.isEmpty())getSharedPreferences("device",MODE_PRIVATE).edit().putInt(bindingKey,id).apply();
+  }
+  List<MobileDevicePolicy.Slot> slots(JSONObject a) throws JSONException {
+    JSONArray rows=a.getJSONArray("devices");List<MobileDevicePolicy.Slot> out=new ArrayList<>();
+    for(int i=0;i<rows.length();i++){JSONObject x=rows.getJSONObject(i);
+      out.add(new MobileDevicePolicy.Slot(x.getInt("id"),x.getString("name"),x.getBoolean("paused")));
+    }
+    return out;
+  }
+  void showDevice(JSONObject a){
+    try{
+      for(MobileDevicePolicy.Slot d:slots(a))
+        if(MobileDevicePolicy.mobile(d)&&d.id==boundId()){
+          deviceInfo.setText(d.name+(d.paused?" · 已暂停":" · 已绑定"));return;
+        }
+    }catch(Exception ignored){}
+    deviceInfo.setText(deviceName);
+  }
+  void chooseMobile(JSONObject a,boolean autoConnect){
+    if(!signedIn||up||closed)return;
+    try{
+      List<MobileDevicePolicy.Slot> all=slots(a), phones=MobileDevicePolicy.candidates(all);
+      boolean canCreate=all.size()<a.getInt("slots")&&autoConnect;
+      if(phones.isEmpty()){
+        note("没有可绑定的旧 Android 设备。请到官网设备管理检查名额和暂停状态。");return;
+      }
+      List<String> labels=new ArrayList<>();
+      for(MobileDevicePolicy.Slot d:phones)labels.add(d.name+"  #"+d.id);
+      if(canCreate)labels.add("创建新的本机设备");
+      new AlertDialog.Builder(this).setTitle("选择本机设备 ("+all.size()+"/"+a.getInt("slots")+")")
+        .setItems(labels.toArray(new String[0]),(dlg,idx)->{
+          if(!signedIn||up||closed)return;
+          if(idx==phones.size()){connect(true);return;}
+          MobileDevicePolicy.Slot selected=phones.get(idx);
+          new AlertDialog.Builder(this).setTitle("绑定旧手机设备？")
+            .setMessage("请确认 "+selected.name+" #"+selected.id+" 是本机之前的设备记录。先断开该记录在其他手机上的连接。绑定不删除设备，不影响电脑名额；不要让两台手机共用同一条设备记录。")
+            .setNegativeButton("取消",null)
+            .setPositiveButton("确认绑定",(dialog,which)->{
+              if(!signedIn||up||closed)return;
+              bind(selected.id);deviceInfo.setText(selected.name+" · 已绑定");note("已绑定旧 Android 设备，可重新连接");
+              if(autoConnect)connect(false);
+            }).show();
+        }).setNegativeButton("取消",null).show();
+    }catch(Exception e){note("设备列表读取失败，请刷新");}
+  }
   boolean retrying;
 
   void signIn() {
@@ -449,6 +514,7 @@ public final class MainActivity extends Activity implements Tunnel {
           cookies.getCookieStore().removeAll();
           origin = url;
           request("auth/login", new JSONObject().put("email", user).put("password", pass));
+          bindingKey="bind:"+UUID.nameUUIDFromBytes((origin+"\n"+user.toLowerCase(Locale.ROOT)).getBytes(UTF_8));
           ui(
               () -> {
                 signedIn=true;screen("home");
@@ -472,7 +538,7 @@ public final class MainActivity extends Activity implements Tunnel {
           int previous=nodes.getSelectedItemPosition();
           String oldId=previous>=0&&previous<nodeIds.size()?nodeIds.get(previous):"";
           nodeIds.clear();nodeIds.addAll(ids);
-          showQuota(loaded);
+          showQuota(loaded);showDevice(loaded);
           nodes.setAdapter(
               new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
           int kept=nodeIds.indexOf(oldId);if(kept>=0)nodes.setSelection(kept);
@@ -488,7 +554,8 @@ public final class MainActivity extends Activity implements Tunnel {
     return null;
   }
 
-  void connect() {
+  void connect() {connect(false);}
+  void connect(boolean allowNew) {
     boolean splitMode=smart;int index = nodes.getSelectedItemPosition();
     if (index < 0 || index >= nodeIds.size()) {note("当前没有在线节点");return;}
     final String targetNode=nodeIds.get(index);
@@ -499,9 +566,22 @@ public final class MainActivity extends Activity implements Tunnel {
           expires = java.time.Instant.parse(fresh.getString("until")).toEpochMilli();
           JSONObject chosen=find(fresh.getJSONArray("nodes"),"id",nodeId);
           if(chosen==null)throw new Refused("所选线路已不可用，请刷新");
-          JSONObject d = find(fresh.getJSONArray("devices"), "name", deviceName);
-          if (d == null) d = request("device/add", new JSONObject().put("name", deviceName));
-          device = d.has("deviceId") ? d.getInt("deviceId") : d.getInt("id");
+          List<MobileDevicePolicy.Slot> all=slots(fresh);
+          int capacity=fresh.getInt("slots");
+          MobileDevicePolicy.Decision selection=MobileDevicePolicy.resolve(all,capacity,deviceName,boundId(),allowNew);
+          switch(selection.action){
+            case PAUSED: throw new Refused("本机设备已暂停，请在官网恢复授权，或在设置中绑定本机旧手机记录");
+            case FULL: throw new Refused("设备名额已满（"+all.size()+"/"+capacity+"），请在官网管理闲置设备；不要删除正在用的电脑设备");
+            case CHOOSE:
+              note("发现旧 Android 设备，请确认绑定本机记录");
+              ui(()->chooseMobile(fresh,true));return;
+            case CREATE:
+              device=request("device/add",new JSONObject().put("name",deviceName)).getInt("deviceId");break;
+            case REUSE: device=selection.id;break;
+            default: throw new Refused("无法确认本机设备");
+          }
+          bind(device);
+          ui(()->{if(selection.action==MobileDevicePolicy.Action.CREATE)deviceInfo.setText(deviceName+" · 已绑定");else showDevice(fresh);});
           JSONObject p =
               request(
                   "desktop/profile",
@@ -512,7 +592,7 @@ public final class MainActivity extends Activity implements Tunnel {
               host = p.getString("host"),
               ip = p.getString("address");
           int port = p.getInt("port");
-          if (!serverKey.equals(chosen.getString("publicKey"))) throw new Refused("节点密钥变化");
+          if (!serverKey.equals(chosen.getString("publicKey"))||!host.equals(chosen.getString("host"))||port!=chosen.getInt("port")) throw new Refused("节点配置变化，请刷新线路");
           if (!priv.matches("[A-Za-z0-9+/]{43}=")
               || !serverKey.matches("[A-Za-z0-9+/]{43}=")
               || !host.matches("[A-Za-z0-9.-]{1,190}")
@@ -571,7 +651,7 @@ public final class MainActivity extends Activity implements Tunnel {
       if (e instanceof Refused || now - verified > 65000) {
         try {
           stop();
-          note("已断开，请检查节点和授权");
+          note(e instanceof Refused?"已断开："+e.getMessage():"已断开，请检查节点和授权");
         } catch (Exception ignored) {
           note("请在系统 VPN 设置中断开");
         }
@@ -605,6 +685,7 @@ public final class MainActivity extends Activity implements Tunnel {
     super.onDestroy();
   }
 }
+
 
 
 

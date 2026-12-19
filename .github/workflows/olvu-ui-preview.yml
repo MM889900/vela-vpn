@@ -27,22 +27,27 @@ jobs:
         with:
           packages: 'platform-tools'
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Verify reinstall, device selection, quota and safe errors
+        run: |
+          mkdir -p /tmp/olvu-policy
+          javac -encoding UTF-8 -d /tmp/olvu-policy app/src/main/java/cn/ios3/vela/MobileDevicePolicy.java tests/MobileDevicePolicyTest.java
+          java -cp /tmp/olvu-policy cn.ios3.vela.MobileDevicePolicyTest
       - run: gradle --no-daemon :app:assembleDebug
       - name: Verify package, minimum Android API, branded label and signature
         run: |
           set -euo pipefail
           mkdir -p qa
-          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-UI-7.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-UI-7.apk | tee qa/metadata.txt
+          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-UI-8.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-UI-8.apk | tee qa/metadata.txt
           grep -F "sdkVersion:'26'" qa/metadata.txt
           grep -F "name='cn.ios3.vela.compat'" qa/metadata.txt
           grep -F "OLVU" qa/metadata.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-UI-7.apk
-          unzip -t qa/OLVU-Android-UI-7.apk
-          (cd qa && sha256sum OLVU-Android-UI-7.apk > SHA256SUMS.txt)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-UI-8.apk
+          unzip -t qa/OLVU-Android-UI-8.apk
+          (cd qa && sha256sum OLVU-Android-UI-8.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: OLVU-Android-UI-7
+          name: OLVU-Android-UI-8
           path: android-compat/qa
           retention-days: 14
   windows:
@@ -75,5 +80,6 @@ jobs:
           name: OLVU-Windows-UI-7
           path: windows-qa
           retention-days: 14
+
 
 

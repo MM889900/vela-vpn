@@ -6,8 +6,8 @@ android {
    applicationId 'cn.ios3.vela.compat'
    minSdk 26
    targetSdk 35
-   versionCode 6
-   versionName '3.0.0-olvu-ui-7'
+   versionCode 7
+   versionName '3.0.0-olvu-ui-8'
  }
  compileOptions {
    coreLibraryDesugaringEnabled true
@@ -20,6 +20,7 @@ dependencies {
   coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
   implementation 'com.wireguard.android:tunnel:1.0.20260102'
 }
+
 
 
 
