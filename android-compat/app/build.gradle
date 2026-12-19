@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' version '8.10.1' }
+android {
+ namespace 'cn.ios3.vela'
+ compileSdk 36
+ defaultConfig {
+   applicationId 'cn.ios3.vela.compat'
+   minSdk 26
+   targetSdk 35
+   versionCode 3
+   versionName '3.0.0-alpha3-compat'
+ }
+ compileOptions {
+   coreLibraryDesugaringEnabled true
+   sourceCompatibility JavaVersion.VERSION_17
+   targetCompatibility JavaVersion.VERSION_17
+ }
+ packaging { jniLibs { useLegacyPackaging true } }
+}
+dependencies {
+  coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+  implementation 'com.wireguard.android:tunnel:1.0.20260102'
+}
