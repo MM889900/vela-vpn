@@ -13,3 +13,9 @@
 Windows: .NET 10 SDK, `dotnet run --project windows-client-olvu/tests/Tests.csproj` then `dotnet publish windows-client-olvu/Vela.csproj -c Release -r win-x64 --self-contained true`. The installed program is still Vela.exe for compatibility; OLVU is the product label. For installer packaging follow the original README with new Setup.nsi names.
 
 Android: JDK 17, Android SDK 36, Gradle 8.11.1, `cd android-compat && gradle --no-daemon :app:assembleDebug`. Debug signing only. Existing API base remains https://ios3.cn.
+
+
+## Alpha 6 统一优化
+Windows：420×650 DIP 目标窗口，206 DIP 连接区域，中性未连接、蓝色已连接、握手等待提示、时间与真实速率；图标导航、整行线路入口、紧凑会员卡、搜索与收藏、浅深色、订单状态中文化。
+Android：同一品牌状态视觉、210 DP 连接区域、紧凑线路与会员余量。保留 Android 8.0/API 26 和原包名；订单/续费仍由官网处理，不宣称原生支付。
+首页一屏为正常视口目标；系统缩放或长文本时保留滚动。服务器、原有授权、路由、账单、隧道逻辑未变。GitHub CI 验证构建与现存业务测试；真机视觉、断网及生产付款需另行验收。

@@ -13,6 +13,7 @@ public partial class Shell {
  string pending="";long poll;
  static string V(J data,string key)=>data.TryGetProperty(key,out var v)?v.ToString():"";
  static long N(J data,string key)=>long.Parse(V(data,key));
+ static string Status(string state)=>state switch{"PENDING"=>"待付款","PAID"=>"已付款","CANCELED"=>"已取消","CANCELLED"=>"已取消","EXPIRED"=>"已过期","REFUNDED"=>"已退款",_=>state};
  static string Cny(long fen)=>"¥"+(fen/100m).ToString("F2");
  static ComboBox Select(Panel c,string label,string[] values){
  Add(c,T(label,13));return Add(c,new ComboBox{ItemsSource=values,SelectedIndex=values.Length>0?0:-1,Padding=new Thickness(9),Margin=new Thickness(3,4,3,10)});}
@@ -23,7 +24,7 @@ public partial class Shell {
  var orders=data.GetProperty("sales").EnumerateArray().ToArray();
  if(orders.Length==0)Add(body,T("暂无订单"));
  foreach(var sale in orders){
- var box=Card(body);Add(box,T(V(sale,"title")+"   ·   "+Cny(N(sale,"totalFen"))+"    "+V(sale,"state"),16,true));
+ var box=Card(body);Add(box,T(V(sale,"title")+"   ·   "+Cny(N(sale,"totalFen"))+"    "+Status(V(sale,"state")),16,true));
  Add(box,T(V(sale,"id"),12));if(V(sale,"state")=="PENDING")Click(box,"查看付款信息",()=>Pay(sale));}
  return;}
  var plans=data.GetProperty("plans").EnumerateArray().ToArray();
@@ -81,7 +82,7 @@ public partial class Shell {
  Pay(await api.Call<J>("order",payload));},true);}
  void Pay(J item){
  StartPage("订单详情");var c=Card(body);Add(c,T(V(item,"title")+"   "+Cny(N(item,"totalFen")),22,true));
- Add(c,T(V(item,"id")+"   "+V(item,"state"),13));
+ Add(c,T(V(item,"id")+"   "+Status(V(item,"state")),13));
  if(V(item,"state")!="PENDING")return;
  pending=V(item,"id");poll=Tunnel.Stamp()+5;string url=V(item,"payUrl");
  if(url==""){Add(c,T("未返回支付信息，请刷新订单或联系客服。"));return;}
@@ -101,7 +102,7 @@ public partial class Shell {
  foreach(var o in data.GetProperty("sales").EnumerateArray()){
  if(V(o,"id")!=pending)continue;
  var result=V(o,"state");if(result=="PENDING"){Note("等待支付确认…");return;}
- pending="";Note("订单状态："+result);if(page=="订单详情")Pay(o);
+ pending="";Note("订单状态："+Status(result));if(page=="订单详情")Pay(o);
  if(result=="PAID")await Load();return;}
  pending="";Note("请在网页订单中心核对历史订单。");}
  async Task Tickets(){
@@ -115,3 +116,4 @@ public partial class Shell {
  foreach(var item in items.EnumerateArray()){
  var card=Card(body);Add(card,T(V(item,"text"),15,true));var reply=V(item,"reply");Add(card,T(reply==""?"等待客服回复":reply));}}
 }
+

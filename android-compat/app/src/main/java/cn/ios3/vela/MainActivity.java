@@ -38,7 +38,9 @@ public final class MainActivity extends Activity implements Tunnel {
   boolean signedIn;
   static final int BLUE=0xff3157ce, INK=0xff141619, PAPER=0xfff5f7fa, MUTED=0xff626c79, PALE=0xffe4eafb, WHITE=0xffffffff, LINE=0xffe1e5ec;
   LinearLayout menu, routes, member, settings;
-  TextView connection, lineName, quota, memberDetails;
+  TextView connection, lineName, quota, memberDetails, homeQuota;
+  View halo, orbit;
+  android.graphics.drawable.Drawable powerIcon;
   Button split,global,toggle,routeButton;
   String page="login";
   ScrollView rootView;
@@ -54,7 +56,7 @@ public final class MainActivity extends Activity implements Tunnel {
     LinearLayout c=add(parent,new LinearLayout(this));c.setOrientation(1);
     c.setBackground(shape(WHITE,16));
     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-    lp.setMargins(0,dp(6),0,dp(8));c.setLayoutParams(lp);return c;
+    lp.setMargins(0,dp(4),0,dp(5));c.setLayoutParams(lp);return c;
   }
   TextView center(LinearLayout p,String str,int size){
     TextView t=title(p,str,size);t.setGravity(Gravity.CENTER);return t;
@@ -89,9 +91,9 @@ public final class MainActivity extends Activity implements Tunnel {
     plan.setText(title+" · "+end+" 到期");
     try{
       long total=Long.parseLong(a.getString("quota")),used=Long.parseLong(a.getString("used"));
-      quota.setText(String.format(java.util.Locale.ROOT,"%.2f GiB",Math.max(0,total-used)/1073741824d));
+      quota.setText(String.format(java.util.Locale.ROOT,"%.2f GiB",Math.max(0,total-used)/1073741824d));homeQuota.setText("剩余流量  "+quota.getText());
       memberDetails.setText(title+"\n到期时间  "+end+"\n设备名额  "+a.optInt("slots",0));
-    }catch(Exception ex){quota.setText("—");memberDetails.setText(title+" · "+end);}
+    }catch(Exception ex){quota.setText("—");homeQuota.setText("剩余流量  —");memberDetails.setText(title+" · "+end);}
   }
   void mode(boolean choice){
     if(up||busy){note("请先断开再切换");return;}
@@ -116,32 +118,36 @@ public final class MainActivity extends Activity implements Tunnel {
     home.removeView(nodes);home.removeView(refresh);home.removeView(logout);home.removeView(plan);
     home.removeView(power); home.setGravity(Gravity.CENTER_HORIZONTAL);
     FrameLayout rings=new FrameLayout(this);
-    home.addView(rings,new LinearLayout.LayoutParams(dp(244),dp(244)));
-    for(int d:new int[]{238,210,178}){
-      View v=d==178?power:new View(this);
-      android.graphics.drawable.GradientDrawable disk=new android.graphics.drawable.GradientDrawable();
-      disk.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-      disk.setColor(d==178?BLUE:d==210?0xffdce4fa:0xffe8edfa);
-      v.setBackgroundTintList(null);v.setBackground(disk);
+    home.addView(rings,new LinearLayout.LayoutParams(dp(210),dp(210)));
+    for(int d:new int[]{210,184,160}){
+      View v=d==160?power:new View(this);
+      if(d==210)halo=v;if(d==184)orbit=v;
+      v.setBackgroundTintList(null);
       rings.addView(v,new FrameLayout.LayoutParams(dp(d),dp(d),Gravity.CENTER));
     }
-    power.setTextSize(18);power.setGravity(Gravity.CENTER);power.setPadding(0,dp(30),0,dp(25));
-    android.graphics.drawable.Drawable symbol=getDrawable(R.drawable.ic_power);
-    symbol.setBounds(0,0,dp(50),dp(50));power.setCompoundDrawables(null,symbol,null,null);
-    power.setCompoundDrawablePadding(dp(8));
-    connection=center(home,"未连接",18);connection.setTypeface(null,1);
+    power.setTextSize(17);power.setGravity(Gravity.CENTER);power.setPadding(0,dp(25),0,dp(22));
+    powerIcon=getDrawable(R.drawable.ic_power).mutate();
+    powerIcon.setBounds(0,0,dp(48),dp(48));power.setCompoundDrawables(null,powerIcon,null,null);
+    power.setCompoundDrawablePadding(dp(7));
+    connection=center(home,"未连接",17);connection.setTypeface(null,1);connection.setPadding(0,dp(5),0,dp(7));
     LinearLayout modes=add(home,new LinearLayout(this));modes.setGravity(Gravity.CENTER);
     modes.setPadding(0,0,0,dp(8));
     split=button(modes,"智能",()->mode(true));global=button(modes,"全局",()->mode(false));
     for(Button b:new Button[]{split,global}){
-      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(112),dp(46));lp.setMargins(dp(4),0,dp(4),0);b.setLayoutParams(lp);
+      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(108),dp(44));lp.setMargins(dp(4),0,dp(4),0);b.setLayoutParams(lp);
     }
     mode(getSharedPreferences("device",MODE_PRIVATE).getBoolean("smart",true));
-    LinearLayout route=card(home);title(route,"当前线路",12).setTextColor(MUTED);
-    lineName=title(route,"选择线路",17);lineName.setTypeface(null,1);
-    routeButton=button(route,"节点线路   ›",()->screen("routes"));secondary(routeButton);
-    LinearLayout m=card(home);m.addView(plan,new LinearLayout.LayoutParams(-1,-2));plan.setTextSize(15);
-    Button renew=button(m,"续费会员   ›",this::webAccount);secondary(renew);
+    LinearLayout route=card(home);route.setPadding(dp(12),dp(6),dp(8),dp(6));route.setOrientation(0);route.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout detail=new LinearLayout(this);detail.setOrientation(1);route.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
+    TextView label=title(detail,"当前线路",11);label.setTextColor(MUTED);label.setPadding(0,0,0,dp(2));
+    lineName=title(detail,"选择线路",15);lineName.setTypeface(null,1);lineName.setPadding(0,0,0,0);
+    routeButton=button(route,"›",()->screen("routes"));secondary(routeButton);routeButton.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));routeButton.setContentDescription("选择节点线路");
+    route.setOnClickListener(v->screen("routes"));
+    LinearLayout m=card(home);m.setPadding(dp(12),dp(6),dp(8),dp(6));m.setOrientation(0);m.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout metrics=new LinearLayout(this);metrics.setOrientation(1);m.addView(metrics,new LinearLayout.LayoutParams(0,-2,1));
+    metrics.addView(plan,new LinearLayout.LayoutParams(-1,-2));plan.setTextSize(14);plan.setTypeface(null,1);plan.setPadding(0,0,0,dp(4));
+    homeQuota=title(metrics,"剩余流量  —",12);homeQuota.setTextColor(MUTED);homeQuota.setPadding(0,0,0,0);
+    Button renew=button(m,"续费",this::webAccount);secondary(renew);renew.setLayoutParams(new LinearLayout.LayoutParams(dp(70),dp(44)));
 
     menu=add(box,new LinearLayout(this));menu.setOrientation(1);section(menu,"我的 OLVU");
     for(String[] row:new String[][]{{"首页","home"},{"节点线路","routes"},{"个人中心","member"},{"软件设置","settings"}})
@@ -171,7 +177,7 @@ public final class MainActivity extends Activity implements Tunnel {
     title(sc,"连接状态以实际握手为准。断开期间可能使用普通网络。",13).setTextColor(MUTED);
     secondary(button(sc,"刷新套餐和节点",()->{if(up){note("请先断开再刷新");return;}task(this::load);}));
     sc.addView(logout,new LinearLayout.LayoutParams(-1,-2));secondary(logout);
-    center(settings,"OLVU · UI Preview",12).setTextColor(MUTED);
+    center(settings,"OLVU 3.0 · 测试版",12).setTextColor(MUTED);
   }
 
   int dp(int n) {
@@ -180,7 +186,7 @@ public final class MainActivity extends Activity implements Tunnel {
 
   <T extends View> T add(LinearLayout parent, T v) {
     parent.addView(v, -1, -2);
-    v.setPadding(dp(14), dp(13), dp(14), dp(13));
+    v.setPadding(dp(12), dp(8), dp(12), dp(8));
     return v;
   }
 
@@ -203,6 +209,7 @@ public final class MainActivity extends Activity implements Tunnel {
   Button button(LinearLayout p, String label, Runnable action) {
     Button b = add(p, new Button(this));
     b.setText(label);
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(3),0,dp(3));b.setLayoutParams(lp);
     b.setBackgroundTintList(null);b.setBackground(shape(BLUE,13));
     b.setTextColor(WHITE);b.setAllCaps(false);b.setMinHeight(dp(46));
     b.setOnClickListener(v -> action.run());
@@ -223,8 +230,11 @@ public final class MainActivity extends Activity implements Tunnel {
   void render() {
     power.setText(up?"断开连接":busy?"请稍候":"一键连接");
     android.graphics.drawable.GradientDrawable disk=new android.graphics.drawable.GradientDrawable();
-    disk.setShape(android.graphics.drawable.GradientDrawable.OVAL);disk.setColor(ready?INK:BLUE);
-    power.setBackground(disk);
+    disk.setShape(android.graphics.drawable.GradientDrawable.OVAL);disk.setColor(ready?BLUE:WHITE);disk.setStroke(dp(1),ready?BLUE:LINE);
+    power.setBackground(disk);power.setTextColor(ready?WHITE:INK);powerIcon.setTint(ready?WHITE:BLUE);
+    android.graphics.drawable.GradientDrawable outer=shape(ready?PALE:0xffe7ebf1,105);outer.setShape(android.graphics.drawable.GradientDrawable.OVAL);halo.setBackground(outer);
+    android.graphics.drawable.GradientDrawable middle=shape(ready?PALE:0xffe7ebf1,92);middle.setShape(android.graphics.drawable.GradientDrawable.OVAL);middle.setStroke(dp(1),ready?BLUE:0xffd6dfea);orbit.setBackground(middle);
+    
     connection.setText(ready?"已连接":up?"正在确认连接":busy?"正在处理":"未连接");
     split.setEnabled(!busy&&!up);global.setEnabled(!busy&&!up);updateLine();
     nodes.setEnabled(!busy && !up);
@@ -269,7 +279,7 @@ public final class MainActivity extends Activity implements Tunnel {
     ScrollView root = new ScrollView(this);rootView=root;
     box = new LinearLayout(this);
     box.setOrientation(1);
-    box.setPadding(dp(20), dp(16), dp(20), dp(24));
+    box.setPadding(dp(18), dp(8), dp(18), dp(12));
     root.setFillViewport(true);
     getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -283,7 +293,7 @@ public final class MainActivity extends Activity implements Tunnel {
     setContentView(root);
     root.setBackgroundColor(PAPER);
     FrameLayout header=add(box,new FrameLayout(this));header.setPadding(0,0,0,0);
-    header.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(62)));
+    header.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(50)));
     LinearLayout lockup=new LinearLayout(this);lockup.setGravity(Gravity.CENTER);
     ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.olvu_mark);
     lockup.addView(logo,new LinearLayout.LayoutParams(dp(29),dp(29)));
@@ -343,7 +353,7 @@ public final class MainActivity extends Activity implements Tunnel {
                       account = null;
                       ui(
                           () -> {
-                            signedIn=false;nodeIds.clear();nodes.setAdapter(null);plan.setText("");quota.setText("—");memberDetails.setText("尚未登录");screen("login");
+                            signedIn=false;nodeIds.clear();nodes.setAdapter(null);plan.setText("");quota.setText("—");homeQuota.setText("剩余流量  —");memberDetails.setText("尚未登录");screen("login");
                             note("本机已退出");
                           });
                     }));
@@ -590,4 +600,5 @@ public final class MainActivity extends Activity implements Tunnel {
     super.onDestroy();
   }
 }
+
 

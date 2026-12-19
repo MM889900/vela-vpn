@@ -21,36 +21,42 @@ public partial class Shell {
  void Update(){
  var elapsed=TimeSpan.FromSeconds(Math.Max(0,Tunnel.Stamp()-start));var duration=elapsed.Days>0?elapsed.Days+"天 "+elapsed.ToString(@"hh\:mm\:ss"):elapsed.ToString(@"hh\:mm\:ss");
  state.Text=ready?"已连接    "+duration:active?"正在验证握手":next>0?"等待重连 · "+Math.Max(0,next-Tunnel.Stamp())+" 秒":"未连接";
- if(!ready||sample==0)rate.Text="↓  —  Mbps          ↑  —  Mbps";
+ if(!ready)rate.Text=active?"正在建立安全隧道":next>0?"可取消自动重连":"点击按钮连接";else if(sample==0)rate.Text="↓  —  Mbps          ↑  —  Mbps";
  tray.Text=ready?"OLVU · 已连接":active?"OLVU · 等待握手":"OLVU · 未连接";}
  void Routes(){
  StartPage("节点线路");
- var row=Row(body);
- Click(row,"自动选择低延迟线路",()=>{Idle();picked="";Home();},picked=="");
- B(row,"刷新延迟",async()=>{Idle();await Load();Routes();});
- Add(body,T("搜索节点",13));var search=Add(body,new TextBox{ToolTip="输入节点名称"});var list=Add(body,new StackPanel());
+ var commands=Add(body,new System.Windows.Controls.Primitives.UniformGrid{Columns=2});
+ var automatic=Click(commands,"自动选择",()=>{Idle();picked="";Home();},picked=="");automatic.IsEnabled=!active&&next==0;
+ var refresh=B(commands,"刷新延迟",async()=>{Idle();await Load();Routes();});refresh.IsEnabled=!active&&next==0;
+ Add(body,T("搜索节点名称",12));var search=Add(body,new TextBox{ToolTip="输入节点名称"});var list=Add(body,new StackPanel());
  void Draw(){
- list.Children.Clear();if(plan==null){Add(list,T("请先开通套餐或刷新。"));return;}
+ list.Children.Clear();if(plan==null){Add(list,T("尚未获取线路，请刷新。"));return;}
  foreach(var n in plan.nodes.Where(n=>n.name.Contains(search.Text,StringComparison.OrdinalIgnoreCase)).OrderByDescending(n=>Pref("fav"+n.id,false)).ThenBy(n=>n.latency<0?int.MaxValue:n.latency)){
- var line=Row(list);var key="fav"+n.id;
- Click(line,Pref(key,false)?"★":"☆",()=>{Save(key,!Pref(key,false));Draw();});
- Click(line,n.ToString(),()=>{Idle();picked=n.id;Home();},picked==n.id).Width=260;
+ var card=Card(list,true);var row=Add(card,new DockPanel());var key="fav"+n.id;
+ var favorite=Click(row,Pref(key,false)?"★":"☆",()=>{Save(key,!Pref(key,false));Draw();});favorite.Background=Mint;favorite.Width=40;favorite.Padding=new Thickness(6,7,6,7);DockPanel.SetDock(favorite,Dock.Right);
+ var choice=Click(row,"",()=>{Idle();picked=n.id;Home();});choice.Background=(active?chosen?.id==n.id:picked==n.id)?Mint:Surface;choice.HorizontalContentAlignment=HorizontalAlignment.Stretch;choice.Padding=new Thickness(7,4,7,4);choice.IsEnabled=!active&&next==0;
+ var contents=new StackPanel();choice.Content=contents;var name=Add(contents,T(n.name,15,true));name.Margin=new Thickness(0);var latency=Add(contents,T(n.latency<0?"延迟未测":n.latency+" ms",12));latency.Margin=new Thickness(0,3,0,0);
  }
  if(list.Children.Count==0)Add(list,T("没有可用的匹配线路。"));}
- search.TextChanged+=(_,_)=>Draw();Draw();Note("输入名称搜索，星标可收藏。切换线路前请断开。");}
+ search.TextChanged+=(_,_)=>Draw();Draw();if(active||next>0)Note("切换线路前请先断开连接。");
+ }
  void Settings(){
- StartPage("软件设置");var c=Card(body);Add(c,T(email==""?"我的账户":email,17,true));Add(c,T("本机设备"));
+ StartPage("软件设置");var c=Card(body,true);Add(c,T("连接与设备",15,true));Add(c,T("本机设备",12));
  var combo=Add(c,new ComboBox{Padding=new Thickness(8),Margin=new Thickness(4),IsEnabled=!active&&next==0});
  combo.Items.Add("为本机新建设备");if(plan!=null)foreach(var d in plan.devices.Where(d=>!d.paused))combo.Items.Add(d);
  combo.SelectedIndex=0;foreach(var d in combo.Items.OfType<Device>())if(d.id==device)combo.SelectedItem=d;
  combo.SelectionChanged+=(_,_)=>device=(combo.SelectedItem as Device)?.id??0;
  foreach(var pair in new[]{("Retry","断线后自动重连"),("Tray","最小化到系统托盘")}){
- var check=Add(c,new CheckBox{Content=pair.Item2,IsChecked=Pref(pair.Item1),Margin=new Thickness(6,12,6,8)});
+ var check=Add(c,new CheckBox{Content=pair.Item2,IsChecked=Pref(pair.Item1),Margin=new Thickness(6,8,6,8)});
  check.Click+=(_,_)=>Save(pair.Item1,check.IsChecked==true);}
- Add(c,T("智能分流按 IPv4 地址段判断。断开和重连期间可能使用本机网络。",13));
- B(c,"刷新套餐和设备",async()=>{Idle();await Load();Settings();});
- Click(c,"网页用户中心   ↗",()=>Open(Site+"/account"));
- B(c,"退出登录",async()=>{if(active||next>0)await Stop();try{await api.Call<Result>("auth/logout",new object());}catch{}Portal.Forget();api.Dispose();api=null;device=0;plan=null;picked="";email="";pending="";LoginView();});}
+ Add(c,T("智能分流按 IPv4 地址段判断。断开和重连期间可能使用本机网络。",12));
+ var appearance=Card(body,true);Add(appearance,T("外观",15,true));var modes=Add(appearance,new System.Windows.Controls.Primitives.UniformGrid{Columns=2});
+ foreach(var dark in new[]{false,true})Click(modes,dark?"深色":"浅色",()=>{Save("Dark",dark);ApplyTheme(dark);Settings();},Pref("Dark",false)==dark);
+ var account=Card(body,true);Add(account,T("账户",15,true));Add(account,T(email==""?"已登录":email,13));
+ B(account,"刷新套餐和设备",async()=>{Idle();await Load();Settings();}).IsEnabled=!active&&next==0;
+ Click(account,"网页用户中心   ↗",()=>Open(Site+"/account"));
+ B(account,"退出登录",async()=>{if(active||next>0)await Stop();try{await api.Call<Result>("auth/logout",new object());}catch{}Portal.Forget();api.Dispose();api=null;device=0;plan=null;picked="";email="";pending="";LoginView();});
+ }
  async Task Toggle(){
  attempts=0;if(active||next>0||Tunnel.Leftover()){await Stop();return;}
  await Connect(false);}
@@ -102,3 +108,4 @@ public partial class Shell {
  Note(ex.Message);
  }finally{checking=false;}}
 }
+
