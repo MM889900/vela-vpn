@@ -40,3 +40,9 @@ Android：同一品牌状态视觉、210 DP 连接区域、紧凑线路与会员
 - Schema patch adds five nullable columns. Back up and migrate the database before activating the server build. Preserve production-only website download patches and environment; do not blindly replace the running tree. No deployment from the preview branch is automatic.
 - Debug Android packages are not release-signed and may require uninstall/reinstall if the signing certificate changes; bind the correct existing phone record, do not delete a working desktop record.
 - Real hardware and production rollout require separate verification.
+## Android UI 10 — native shop and navigation
+- Home, menu, routes, member and device management use the OLVU card/list visual language. Connection duration and real sampled transfer rate appear only on the home screen.
+- All renewal entry points (including device management) lead to the native plan catalog. Show real monthly/quarterly/yearly prices even when no channels are enabled. Active subscriptions can only renew identical rights under existing server policy.
+- Native payment method selection, fee/total breakdown, explicit order confirmation and order history with pagination. Retry the same in-memory idempotency key after an ambiguous order request; use the existing server ownership checks and payment callbacks.
+- HTTPS hosted checkout opens only from the explicit payment button, without copying auth cookies into a browser or embedding credentials. USDT/TRC20 uses server-returned address/amount with copy actions. Do not pay expired orders. Poll pending orders in the foreground with a bounded retry count; on returning from the checkout, query the server again.
+- Server and database unchanged. Live payment needs a configured channel; APK uses preview signing, not release signing. Real device visuals and live gateway payment remain manual acceptance steps.

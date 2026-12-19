@@ -45,6 +45,8 @@ final class MobileDevicePolicy {
     static String stage(String path) {
         if ("device/add".equals(path)) return "创建设备";
         if ("desktop/profile".equals(path)) return "获取连接配置";
+        if ("order".equals(path)) return "创建订单";
+        if (path.startsWith("user")) return "获取账户信息";
         if ("desktop".equals(path)) return "读取套餐和设备";
         if (path.startsWith("auth/")) return "账号验证";
         return "平台请求";
@@ -64,6 +66,7 @@ final class MobileDevicePolicy {
         if ("请检查字段 name 的格式或长度".equals(message)||
             "请检查字段 deviceId 的格式或长度".equals(message)||
             "请检查字段 nodeId 的格式或长度".equals(message)) return prefix+message;
+        if ("order".equals(path) && java.util.Arrays.asList("此渠道未启用","套餐已下架","有效期内仅支持续订相同权益，请到期后切换","支付方式已更新，请刷新页面","请求编号已被使用","渠道创建收款单失败，请检查最低金额、商户设置或稍后重试").contains(message)) return prefix+message;
         if (status==401||status==403) return prefix+"登录或授权失效（HTTP "+status+"）";
         return prefix+"HTTP "+status;
     }
