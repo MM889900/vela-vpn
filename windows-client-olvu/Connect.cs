@@ -9,7 +9,7 @@ public partial class Shell {
  Gateway Best()=>picked==""?plan?.nodes.OrderBy(n=>n.latency<0?int.MaxValue:n.latency).FirstOrDefault():plan?.nodes.FirstOrDefault(n=>n.id==picked);
  void Idle(){if(active||next>0)throw new Exception("请先断开或取消重连。");}
  void Quota(){
- tier.Text=plan==null?"未获取套餐":plan.title+"会员";
+ tier.Text=plan==null?"未获取套餐":plan.title+"会员";homeTier.Text=tier.Text;
  remaining.Text=plan==null?"—":(Math.Max(0,long.Parse(plan.quota)-long.Parse(plan.used))/1073741824d).ToString("F2")+" GiB";
  until.Text=plan?.Expires.ToLocalTime().ToString("yyyy-MM-dd")??"—";}
  async Task Load(){
@@ -19,8 +19,9 @@ public partial class Shell {
  if(!p.devices.Any(d=>d.id==device&&!d.paused))device=p.devices.FirstOrDefault(d=>d.name==Environment.MachineName&&!d.paused)?.id??0;
  }}
  void Update(){
- state.Text=ready?"已连接    "+TimeSpan.FromSeconds(Math.Max(0,Tunnel.Stamp()-start)).ToString(@"d\.hh\:mm\:ss"):active?"正在验证握手":next>0?"等待重连 · "+Math.Max(0,next-Tunnel.Stamp())+" 秒":"未连接";
- if(!ready)rate.Text="↓  —  Mbps          ↑  —  Mbps";
+ var elapsed=TimeSpan.FromSeconds(Math.Max(0,Tunnel.Stamp()-start));var duration=elapsed.Days>0?elapsed.Days+"天 "+elapsed.ToString(@"hh\:mm\:ss"):elapsed.ToString(@"hh\:mm\:ss");
+ state.Text=ready?"已连接    "+duration:active?"正在验证握手":next>0?"等待重连 · "+Math.Max(0,next-Tunnel.Stamp())+" 秒":"未连接";
+ if(!ready||sample==0)rate.Text="↓  —  Mbps          ↑  —  Mbps";
  tray.Text=ready?"OLVU · 已连接":active?"OLVU · 等待握手":"OLVU · 未连接";}
  void Routes(){
  StartPage("节点线路");
@@ -72,7 +73,7 @@ public partial class Shell {
  if(page=="首页")Home();Note("等待 WireGuard 握手…");}
  async Task Stop(){
  next=0;ready=false;Update();await Task.Run(Tunnel.Stop);active=false;
- if(api!=null&&page=="首页")Home();Update();Note("已断开");}
+ if(api!=null&&page=="首页"){Home();Note("");}else Note("已断开");Update();}
  void Schedule(){
  if(!active&&Pref("Retry")&&attempts<5){next=Tunnel.Stamp()+(5L<<attempts++);if(page=="首页")Home();Note("网络异常，等待自动恢复。");}}
  async Task Tick(){
@@ -91,7 +92,7 @@ public partial class Shell {
  catch(Denied){throw;}catch{if(Tunnel.Stamp()-verified>=60)throw new Denied("无法核实授权，已停止连接。");}}
  var ok=await Task.Run(()=>Tunnel.Connected(chosen.publicKey,start));
  if(!ok){if(ready||now-start>45)throw new Exception("线路没有有效握手");return;}
- if(!ready){ready=true;attempts=0;if(page=="首页")Home();Note(chosen.name);}
+ if(!ready){ready=true;attempts=0;if(page=="首页"){Home();Note("");}else Note("已连接 · "+chosen.name);}
  var bytes=await Task.Run(Tunnel.Usage);
  if(bytes!=null){if(sample>0&&now>sample)rate.Text=Tunnel.Rate(bytes[0]-rx,bytes[1]-tx,now-sample);rx=bytes[0];tx=bytes[1];sample=now;}
  Update();
