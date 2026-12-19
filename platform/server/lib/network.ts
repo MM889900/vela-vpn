@@ -321,7 +321,7 @@ export async function sync(e: H3Event, body: unknown) {
   const current = await db.gateway.findUniqueOrThrow({
     where: { id: g.id, secretHash: g.secretHash },
   });
-  const list = current.live
+  const list = current.live && (!current.protocolPolicy || (managed && transport))
     ? await db.device.findMany({
         where: {
           paused: false,

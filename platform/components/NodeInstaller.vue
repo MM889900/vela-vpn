@@ -7,6 +7,8 @@ const emit = defineEmits<{
 }>();
 const p = usePortal();
 const editing = ref(false);
+const managed = ref(true);
+const protocols=reactive({wg:true,vless:true,ss:true,vlessPort:24443,ssPort:24444});
 const draft = reactive({ name: "", host: "", port: 51820, tier: 1 });
 const ticket = ref<{
   id: string;
@@ -50,7 +52,7 @@ function issue(id?: string) {
   if (id && !confirm("重新生成会立即作废旧命令，继续？")) return;
   p.run(async () => {
     version++;
-    ticket.value = await p.api("admin/node-invite", id ? { id } : draft);
+    ticket.value = await p.api("admin/node-invite", id ? { id } : {...draft,config:managed.value?{...protocols,wgPort:draft.port}:undefined});
     editing.value = false;
     await refresh();
   });
@@ -117,6 +119,15 @@ function revoke(id: string) {
             max="99"
             required
         /></label>
+      </div>
+      <label><input type="checkbox" v-model="managed"> 部署 Agent 2.2 多协议版</label>
+      <div v-if="managed" class="space-y-3">
+        <label><input type="checkbox" v-model="protocols.wg"> WireGuard · UDP {{ draft.port }}</label>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label><input type="checkbox" v-model="protocols.vless"> VLESS + REALITY · TCP<input type="number" required min="1024" max="65535" v-model.number="protocols.vlessPort"></label>
+          <label><input type="checkbox" v-model="protocols.ss"> Shadowsocks · TCP / UDP<input type="number" required min="1024" max="65535" v-model.number="protocols.ssPort"></label>
+        </div>
+        <p class="quiet">使用独立 x86_64 主机，预装 Python 3、curl，允许访问 GitHub。使用本站域名进行 TLS 1.3 握手。只对外放行所选端口，39851 保持本机访问。</p>
       </div>
       <p class="quiet">
         节点注册后自动启用，首次同步成功后才会出现在匹配等级的用户订阅中。

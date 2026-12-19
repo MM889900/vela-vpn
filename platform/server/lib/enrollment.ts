@@ -22,7 +22,7 @@ export async function installer() {
     "set -euo pipefail",
     'cd -- "$(dirname -- "$0")"',
   ];
-  for (const name of ["setup.sh", "agent.py", "enroll.py"]) {
+  for (const name of ["setup.sh", "agent.py", "enroll.py","managed.sh","enable-proxy.sh","multiprotocol.py"]) {
     const raw = await assets.getItemRaw<Buffer>(name);
     if (!raw?.length) fail("安装包缺少 " + name, 503);
     const encoded = Buffer.from(raw).toString("base64");

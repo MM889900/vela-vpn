@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as d:
                 assert sp.check_output(['curl','-fsS','--max-time','7','--noproxy','','--socks5','127.0.0.1:28990','http://127.0.0.1:28991/probe'])==b'olvu-probe'
                 print(out['type'],'payload verified')
                 stat=json.loads(sp.check_output([root/'olvu-usage']))
-                assert sum(n for k,n in stat.items() if m.alias(peer['key']) in k)>0
+                assert sum(n for k,n in stat.items() if (("ss" if out["type"]=="shadowsocks" else "vless")+"-"+m.alias(peer["key"])) in k)>0
             finally:client.terminate();client.wait()
     finally:
         if server:server.terminate();server.wait()

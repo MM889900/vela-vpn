@@ -324,6 +324,7 @@ function transfer(op: string, id: string) {
       >
       <template v-if="[2, 6, 7].includes(i)">
         <button class="btn" v-if="i === 2" @click="create">＋ 新增套餐</button>
+        <ProtocolManager v-if="i === 6 && !edit" :nodes="a.nodes" @update="Object.assign(a, $event)" />
         <NodeInstaller
           v-if="i === 6 && !edit"
           :invites="a.invites"

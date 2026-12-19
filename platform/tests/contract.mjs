@@ -263,6 +263,8 @@ try {
   assert.equal(modern.proxy.vlessPort,24443);
   assert.equal(modern.revision,profile.revision);
   assert.ok(!JSON.stringify(await call("desktop",null,buyer)).includes(rc.serverPassword));
+  const installScript=await call("node-installer");
+  for(const file of ["managed.sh","multiprotocol.py","enable-proxy.sh","agent.py","setup.sh","enroll.py"]) assert.ok(installScript.includes("> "+file));
   const config={wg:true,wgPort:51820,vless:true,vlessPort:24443,ss:true,ssPort:24444};
   const managed={config,revision:"",wgReady:true,error:"",bytes:{wg:"0",ss:"0",vless:"0"}};
   const managedPing={batch:randomUUID(),managed,transport,samples:[]};

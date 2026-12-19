@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Vela gateway. Only per-peer byte differences and recent activity leave the node."""
+import socket
 import base64
 import ipaddress
 import json
@@ -91,6 +92,12 @@ def metrics():
     return stats
 
 
+def listening(port):
+    if not port:return False
+    try:
+        with socket.create_connection(("127.0.0.1",port),timeout=1):return True
+    except OSError:return False
+
 def defaults(cfg,port):
     return dict(wg=True,wgPort=port,vless=bool(cfg['vlessPort']),vlessPort=cfg['vlessPort'] or 24443,ss=bool(cfg['ssPort']),ssPort=cfg['ssPort'] or 24444)
 
@@ -124,6 +131,7 @@ def run():
         applied=defaults(proxy.cfg,int(wg("show",IFACE,"listen-port")))
         revision=""
         error="waiting"
+        events=[]
     while True:
         try:
             # Persist before sending. Reuse the same batch if a response was lost.
@@ -133,7 +141,7 @@ def run():
                 if proxy:
                     batch["agentVersion"]="2.2.0-rc1"
                     amount=sum(int(x["bytes"]) for x in batch["samples"])
-                    ready=int(wg("show",IFACE,"listen-port"))==applied["wgPort"]
+                    ready=error not in ("apply","waiting") and int(wg("show",IFACE,"listen-port"))==applied["wgPort"]
                     batch["managed"]=dict(config=applied.copy(),revision=revision,wgReady=ready,
                         error=error,bytes=dict(wg=str(amount),vless="0",ss="0"))
                     try:
@@ -143,8 +151,17 @@ def run():
                         proxy.stop()
                         batch["managed"]["error"]="stats"
                     batch["transport"]=proxy.public()
-                    if error=="" and (applied["ss"] or applied["vless"]) and not (batch["transport"]["vlessPort"] or batch["transport"]["ssPort"]):
-                        batch["managed"]["error"]="core"
+                    for kind in ("vless","ss"):
+                        port=kind+"Port"
+                        if not listening(batch["transport"][port]):
+                            batch["transport"][port]=0
+                            if error=="" and applied[kind]:
+                                batch["managed"]["error"]="core"
+                    label=batch["managed"]["error"] or "ok"
+                    if not events or (label,revision)!=(events[0]["state"],events[0]["revision"]):
+                        events.insert(0,dict(at=int(time.time()),state=label,revision=revision))
+                        events=events[:8]
+                    batch["managed"]["events"]=events.copy()
                 if hasattr(os, "getloadavg"):
                     batch.update(load1=round(os.getloadavg()[0], 2), cores=os.cpu_count() or 1)
                 state = dict(pending=batch, totals=totals)
