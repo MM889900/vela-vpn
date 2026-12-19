@@ -125,7 +125,7 @@ public partial class Shell:Window {
  foreach(var name in new[]{"首页","节点线路","设备管理","套餐续费","订单记录","在线客服","软件设置"}){
  var b=B(side,name,()=>{drawer.Visibility=Visibility.Collapsed;return Go(name);});b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Background=name==title?Mint:Brushes.Transparent;b.Foreground=name==title?AccentText:Ink;MenuContent(b,name,b.Foreground);b.Padding=new Thickness(13,12,13,12);}
  }
- var version=Add(side,T("OLVU 3.0 · UI 9",12));version.Margin=new Thickness(13,18,0,0);
+ var version=Add(side,T("OLVU 3.0 · UI 13",12));version.Margin=new Thickness(13,18,0,0);
  if(title!="首页")Add(body,T(title,23,true));}
  Task Go(string name){
  switch(name){case "套餐续费":case "订单记录":return Shop(name);case "在线客服":return Tickets();case "设备管理":return DevicesPage();case "软件设置":Settings();break;case "节点线路":Routes();break;default:Home();break;}return Task.CompletedTask;}

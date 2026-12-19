@@ -9,6 +9,9 @@ public final class MobileCommercePolicyTest {
         eq(months(0),1);eq(months(1),3);eq(months(2),12);eq(priceKey(12),"yearly");
         eq(total(1000,100,2),1012L);eq(total(199,250,3),207L);eq(total(1001,500,0),1051L);
         eq(total(50,100,0),51L);eq(money(1234),"¥12.34");
+        eq(saving(1900,18000,12),4800L);eq(saving(3200,30000,12),8400L);
+        eq(saving(1900,5200,3),500L);eq(saving(0,200,12),0L);eq(saving(100,150,1),0L);
+        eq(saving(100,350,3),0L);eq(saving(Long.MAX_VALUE,100,12),0L);
         eq(channel("wxpay"),"WECHAT");eq(channel("alipay"),"ALIPAY");eq(channel("unknown"),"");
         eq(host("https://pay.example.com/checkout?a=1"),"pay.example.com");
         for(String url:new String[]{"http://pay.example.com","javascript:alert(1)","https://pay.example.com@evil.invalid","file:///tmp/pay","//pay.example.com","https:///pay"})eq(host(url),"");

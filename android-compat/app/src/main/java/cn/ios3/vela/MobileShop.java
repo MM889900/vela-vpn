@@ -25,8 +25,8 @@ final class MobileShop {
     JSONObject catalog, selectedPlan, visibleOrder;
     List<Method> methods=Collections.emptyList();
     Method selectedMethod;
-    int period=1, orderPage=1, detailPage=1, tries=0;
-    String requestId="", requestChoice="";
+    int period=1, browsePeriod=1, orderPage=1, detailPage=1, tries=0;
+    String requestId="", requestChoice="", browseId="";
     boolean foreground;
     final Runnable poll=this::pollTick;
     private void pollTick(){
@@ -57,10 +57,10 @@ final class MobileShop {
     void loading(LinearLayout p,String title){heading(p,title);quiet(p,"正在获取平台数据…");}
     void open(){
         if(!a.signedIn||a.busy)return;
-        a.screen("renew");loading(renew,"套餐续费");a.secondary(a.button(renew,"重试加载",this::open));
+        a.screen("renew");loading(renew,"会员订阅");a.secondary(a.button(renew,"重试加载",this::open));
         a.task(()->{
             JSONObject data=a.request("user?page=1",null);
-            a.ui(()->{if(!a.signedIn)return;catalog=data;methods=methods(data);a.updateAccount(data);drawPlans();});
+            a.ui(()->{if(!a.signedIn)return;catalog=data;methods=methods(data);a.updateAccount(data);if("renew".equals(a.page))drawPlans();});
             a.note("");
         });
     }
@@ -83,42 +83,100 @@ final class MobileShop {
         JSONObject current=catalog==null?null:catalog.optJSONObject("access");
         return allowedPlan(value(current,"until"),value(current,"title"),current==null?-1:current.optInt("tier",-1),current==null?-1:current.optInt("slots",-1),value(p,"title"),p.optInt("tier",-2),p.optInt("slots",-2),System.currentTimeMillis());
     }
-    void drawPlans(){
-        heading(renew,"套餐续费");
-        JSONObject current=catalog==null?null:catalog.optJSONObject("access");
-        if(current!=null){
-            LinearLayout c=a.card(renew);a.title(c,"当前会员",12).setTextColor(MUTED);
-            a.title(c,value(current,"title"),18).setTypeface(MEDIUM);
-            quiet(c,active(value(current,"until"),System.currentTimeMillis())?"到期 "+a.deviceDate(current,"until")+" · "+current.optInt("slots")+" 台设备":"套餐已到期");
-        }
-        if(methods.isEmpty()){
-            LinearLayout c=a.card(renew);a.title(c,"暂未开放支付",16).setTypeface(MEDIUM);
-            quiet(c,"可查看所有在售套餐；支付通道开通后即可下单。");
-        }
-        JSONArray plans=array(catalog,"plans");
-        if(plans.length()==0)quiet(renew,"当前暂无在售套餐。");
+    static final int PURPLE=0xff6c4fc4, BLUE_SOFT=0xfff0f4ff, GREEN_SOFT=0xffe5f5ec, AMBER=0xff925816;
+    LinearLayout horizontal(LinearLayout parent){
+        LinearLayout r=new LinearLayout(a);r.setOrientation(0);r.setGravity(Gravity.CENTER_VERTICAL);
+        parent.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;
+    }
+    TextView text(LinearLayout parent,String s,int size,int color,boolean bold){
+        TextView t=a.title(parent,s,size);t.setTextColor(color);t.setTypeface(bold?SEMIBOLD:REGULAR);
+        t.setPadding(0,0,0,0);return t;
+    }
+    TextView flexible(LinearLayout row,String s,int size,int color,boolean bold){
+        TextView t=text(row,s,size,color,bold);t.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));return t;
+    }
+    void chip(LinearLayout row,String s,int color,int fill){
+        TextView t=text(row,s,12,color,true);t.setPadding(a.dp(8),a.dp(5),a.dp(8),a.dp(5));t.setBackground(a.shape(fill,8));
+    }
+    void space(LinearLayout parent,int height){
+        View v=new View(a);parent.addView(v,new LinearLayout.LayoutParams(-1,a.dp(height)));
+    }
+    LinearLayout surface(LinearLayout parent,int stroke,int fill,int padding){
+        LinearLayout c=a.card(parent);c.setBackground(a.outline(fill,18,stroke));
+        c.setPadding(a.dp(padding),a.dp(padding),a.dp(padding),a.dp(padding));return c;
+    }
+    Button action(LinearLayout p,String title,boolean enabled,Runnable run){
+        Button b=a.button(p,title,run);b.setMinHeight(a.dp(50));b.setTextSize(16);
+        b.setEnabled(enabled);if(!enabled){b.setBackground(a.shape(0xffe8ecf3,13));b.setTextColor(0xff626c79);}return b;
+    }
+    void link(LinearLayout p,String label,Runnable run){
+        Button b=a.button(p,label,run);b.setTextColor(BLUE);b.setTextSize(13);b.setMinHeight(a.dp(42));b.setBackground(a.pressable(10));b.setPadding(a.dp(3),0,a.dp(3),0);
+    }
+    JSONObject selection(){
+        JSONArray plans=array(catalog,"plans");JSONObject first=null;
         for(int i=0;i<plans.length();i++){
-            JSONObject p=plans.optJSONObject(i);if(p==null||value(p,"id").isEmpty())continue;
-            LinearLayout card=a.card(renew);
-            a.title(card,value(p,"title"),19).setTypeface(SEMIBOLD);
-            quiet(card,p.optLong("gib")+" GiB/月  ·  "+p.optInt("slots")+" 台设备");
-            boolean allow=eligible(p);
-            LinearLayout row=a.add(card,new LinearLayout(a));row.setPadding(a.dp(4),a.dp(6),a.dp(4),a.dp(4));row.setOrientation(0);
-            for(int j=0;j<3;j++){
-                final int m=months(j);long fen=p.optLong(priceKey(m),-1);
-                LinearLayout tile=new LinearLayout(a);tile.setOrientation(1);tile.setGravity(Gravity.CENTER);tile.setPadding(a.dp(3),a.dp(12),a.dp(3),a.dp(12));
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(a.dp(3),0,a.dp(3),0);row.addView(tile,lp);
-                boolean selectable=fen>0&&allow&&!methods.isEmpty();
-                tile.setBackground(a.outline(selectable?0xfff2f5ff:PAPER,12,selectable?0xffdce4fb:LINE));
-                TextView label=a.center(tile,period(m),12);label.setTextColor(MUTED);label.setPadding(0,0,0,a.dp(5));
-                TextView price=a.center(tile,fen>0?money(fen):"—",17);price.setTypeface(MEDIUM);price.setTextColor(selectable?BLUE:INK);price.setPadding(0,0,0,0);
-                tile.setContentDescription(period(m)+" "+(fen>0?money(fen):"不可用"));
-                if(selectable){tile.setClickable(true);tile.setFocusable(true);tile.setOnClickListener(v->choose(p,m));}
-            }
-            if(!allow)quiet(card,"当前权益仍有效，到期后可切换此套餐。");
+            JSONObject p=plans.optJSONObject(i);if(p==null||value(p,"id").isEmpty()||!eligible(p)||p.optLong(priceKey(browsePeriod),-1)<=0)continue;
+            if(value(p,"id").equals(browseId))return p;if(first==null)first=p;
         }
-        a.secondary(a.button(renew,"刷新套餐与支付方式",this::open));
-        a.menuRow(a.card(renew),"orders","订单记录",()->openOrders(1),false);
+        browseId=value(first,"id");return first;
+    }
+    void drawPlans(){
+        heading(renew,"会员订阅");
+        JSONObject current=catalog==null?null:catalog.optJSONObject("access");
+        if(current!=null&&!value(current,"title").isEmpty()){
+            boolean valid=active(value(current,"until"),System.currentTimeMillis());
+            LinearLayout summary=surface(renew,LINE,WHITE,13),r=horizontal(summary);
+            flexible(r,"当前会员 · "+value(current,"title"),15,INK,true);
+            chip(r,valid?"有效":"已到期",valid?STATUS_GREEN:MUTED,valid?GREEN_SOFT:PAPER);
+            space(summary,5);text(summary,(valid?a.deviceDate(current,"until")+" 到期":"套餐已到期")+" · "+current.optInt("slots")+" 台设备",12,MUTED,false);
+        }
+        LinearLayout segments=horizontal(renew);segments.setPadding(a.dp(3),a.dp(3),a.dp(3),a.dp(3));segments.setBackground(a.shape(0xffe8edf5,14));
+        LinearLayout.LayoutParams segLp=new LinearLayout.LayoutParams(-1,-2);segLp.setMargins(0,a.dp(10),0,a.dp(6));segments.setLayoutParams(segLp);
+        for(int j=0;j<3;j++){
+            final int m=months(j);boolean chosen=browsePeriod==m;
+            Button b=a.button(segments,period(m),()->{if(!a.busy){browsePeriod=m;drawPlans();}});
+            b.setLayoutParams(new LinearLayout.LayoutParams(0,a.dp(44),1));b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(0,0,0,0);
+            b.setBackground(a.shape(chosen?BLUE:0xffe8edf5,11));b.setTextColor(chosen?WHITE:INK);b.setSelected(chosen);b.setContentDescription(period(m)+(chosen?"，已选择":""));
+        }
+        JSONArray plans=array(catalog,"plans");JSONObject chosen=selection();
+        int count=0;
+        for(int i=0;i<plans.length();i++){
+            JSONObject p=plans.optJSONObject(i);if(p==null||value(p,"id").isEmpty())continue;count++;
+            boolean allow=eligible(p);long fen=p.optLong(priceKey(browsePeriod),-1);
+            boolean selected=chosen!=null&&value(chosen,"id").equals(value(p,"id"));
+            int accent=p.optInt("tier",1)>1?PURPLE:BLUE;
+            LinearLayout card=surface(renew,selected?BLUE:LINE,WHITE,14);
+            LinearLayout head=horizontal(card);
+            flexible(head,value(p,"title"),20,accent,true);
+            if(selected)chip(head,"已选",BLUE,BLUE_SOFT);
+            else if(!allow)chip(head,"到期后可切换",MUTED,PAPER);
+            else if(fen<=0)chip(head,"暂无报价",MUTED,PAPER);
+            space(card,5);
+            LinearLayout price=horizontal(card);price.setGravity(Gravity.BOTTOM);
+            text(price,fen>0?money(fen):"—",30,INK,true);
+            TextView unit=text(price," / "+period(browsePeriod).substring(0,1),13,MUTED,false);unit.setPadding(0,0,0,a.dp(5));
+            View spacer=new View(a);price.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
+            long save=saving(p.optLong("monthly",-1),fen,browsePeriod);
+            if(save>0)chip(price,"省 "+money(save),STATUS_GREEN,GREEN_SOFT);
+            space(card,7);a.divider(card);space(card,7);
+            LinearLayout rights=horizontal(card);
+            flexible(rights,"流量  "+p.optLong("gib")+" GiB/月",13,SECONDARY,false);
+            text(rights,p.optInt("slots")+" 台设备",13,SECONDARY,false);
+            if(allow&&fen>0){
+                card.setClickable(true);card.setFocusable(true);card.setContentDescription(value(p,"title")+" "+period(browsePeriod)+" "+money(fen)+(selected?" 已选":""));
+                card.setOnClickListener(v->{if(!a.busy){browseId=value(p,"id");drawPlans();}});
+            }
+        }
+        if(count==0)quiet(renew,"当前暂无在售套餐。");
+        space(renew,6);
+        boolean canPay=chosen!=null&&!methods.isEmpty();
+        String label=count==0?"暂无可购套餐":methods.isEmpty()?"支付暂未开放":chosen==null?"暂无可续费套餐":"继续购买 · "+money(chosen.optLong(priceKey(browsePeriod)));
+        action(renew,label,canPay,()->{JSONObject p=selection();if(p!=null)choose(p,browsePeriod);});
+        if(methods.isEmpty())text(renew,"可浏览套餐，支付通道开通后即可下单。",12,MUTED,false).setGravity(Gravity.CENTER);
+        LinearLayout links=horizontal(renew);
+        link(links,"刷新",this::open);links.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        link(links,"订单记录",()->openOrders(1));links.getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        link(links,"在线客服",()->a.support.open());links.getChildAt(2).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
     }
     void choose(JSONObject p,int m){
         if(a.busy||methods.isEmpty()||!eligible(p)||p.optLong(priceKey(m),-1)<=0)return;
@@ -127,25 +185,30 @@ final class MobileShop {
     void drawCheckout(){
         heading(checkout,"确认订单");
         long base=selectedPlan.optLong(priceKey(period),-1);
-        LinearLayout info=a.card(checkout);a.title(info,value(selectedPlan,"title"),21).setTypeface(SEMIBOLD);
-        quiet(info,period(period)+" · "+period+" 个月 · "+selectedPlan.optLong("gib")+" GiB/月 · "+selectedPlan.optInt("slots")+" 台设备");
-        a.title(info,money(base),26).setTypeface(MEDIUM);
-        LinearLayout options=a.card(checkout);a.title(options,"支付方式",15).setTypeface(MEDIUM);
+        LinearLayout info=surface(checkout,LINE,WHITE,14),top=horizontal(info);
+        flexible(top,value(selectedPlan,"title"),20,BLUE,true);chip(top,period(period),BLUE,BLUE_SOFT);
+        text(info,money(base),30,INK,true);space(info,4);
+        text(info,period+" 个月 · "+selectedPlan.optLong("gib")+" GiB/月 · "+selectedPlan.optInt("slots")+" 台设备",13,MUTED,false);
+        space(checkout,8);text(checkout,"支付方式",16,INK,true);
+        LinearLayout options=surface(checkout,LINE,WHITE,8);
         for(Method m:methods){
-            LinearLayout row=new LinearLayout(a);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(a.dp(10),a.dp(8),a.dp(6),a.dp(8));
-            options.addView(row,new LinearLayout.LayoutParams(-1,-2));
-            TextView label=new TextView(a);label.setText(m.label);label.setTextSize(15);label.setTextColor(INK);label.setTypeface(MEDIUM);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-            RadioButton radio=new RadioButton(a);radio.setChecked(m==selectedMethod);radio.setButtonTintList(ColorStateList.valueOf(BLUE));radio.setOnClickListener(v->{selectedMethod=m;drawCheckout();});
-            row.addView(radio,new LinearLayout.LayoutParams(-2,a.dp(42)));row.setOnClickListener(v->{selectedMethod=m;drawCheckout();});
+            LinearLayout row=horizontal(options);row.setPadding(a.dp(8),a.dp(6),a.dp(4),a.dp(6));row.setMinimumHeight(a.dp(56));
+            int color="WECHAT".equals(m.channel)?STATUS_GREEN:"USDT".equals(m.channel)?PURPLE:BLUE;
+            chip(row,"WECHAT".equals(m.channel)?"微":"USDT".equals(m.channel)?"U":"支",color,"WECHAT".equals(m.channel)?GREEN_SOFT:BLUE_SOFT);
+            TextView label=flexible(row,m.label,16,INK,true);label.setPadding(a.dp(10),0,0,0);
+            RadioButton radio=new RadioButton(a);radio.setChecked(m==selectedMethod);radio.setButtonTintList(ColorStateList.valueOf(BLUE));radio.setContentDescription(m.label);
+            radio.setOnClickListener(v->{if(!a.busy){selectedMethod=m;drawCheckout();}});
+            row.addView(radio,new LinearLayout.LayoutParams(-2,a.dp(44)));row.setOnClickListener(v->{if(!a.busy){selectedMethod=m;drawCheckout();}});
             if(m!=methods.get(methods.size()-1))a.divider(options);
         }
-        LinearLayout cost=a.card(checkout);
+        LinearLayout cost=surface(checkout,LINE,WHITE,9);
         long total;
         try{total=total(base,selectedMethod.bps,selectedMethod.fixed);}catch(Exception ex){quiet(cost,"价格信息异常，请刷新套餐。");return;}
         a.keyValue(cost,"套餐金额",money(base));a.keyValue(cost,"手续费",money(total-base));a.divider(cost);
         a.keyValue(cost,"应付金额",money(total),true);
-        Button confirm=a.button(checkout,"确认下单 · "+money(total),()->confirm(total));confirm.setTextSize(16);
-        quiet(checkout,"下单后请核对收银台金额，开通状态以平台支付结果为准。");
+        action(checkout,"确认下单 · "+money(total),true,()->confirm(total));
+        text(checkout,"开通状态以平台支付结果为准。",12,MUTED,false).setGravity(Gravity.CENTER);
+        link(checkout,"在线客服",()->a.support.open());
     }
     void confirm(long total){
         if(a.busy||!a.signedIn||selectedPlan==null||selectedMethod==null)return;
@@ -174,20 +237,29 @@ final class MobileShop {
         a.screen("orders");loading(orders,"订单记录");a.secondary(a.button(orders,"重试加载",()->openOrders(target)));
         a.task(()->{JSONObject d=a.request("user?page="+target,null);a.ui(()->{if(a.signedIn&&"orders".equals(a.page)){a.updateAccount(d);drawOrders(d,target);}});a.note("");});
     }
+    int statusColor(String state){return "PAID".equals(state)?STATUS_GREEN:"PENDING".equals(state)?AMBER:MUTED;}
+    int statusFill(String state){return "PAID".equals(state)?GREEN_SOFT:"PENDING".equals(state)?0xfffff1dc:PAPER;}
     void drawOrders(JSONObject d,int p){
         heading(orders,"订单记录");JSONArray rows=array(d,"sales");
-        if(rows.length()==0)quiet(orders,"暂无订单。");
+        if(rows.length()==0){LinearLayout c=surface(orders,LINE,WHITE,24);text(c,"暂无订单",18,INK,true).setGravity(Gravity.CENTER);space(c,8);link(c,"查看会员套餐",this::open);}
         for(int i=0;i<rows.length();i++){
             JSONObject order=rows.optJSONObject(i);if(order==null)continue;
-            LinearLayout c=a.card(orders);a.keyValue(c,value(order,"title"),money(order.optLong("totalFen")),true);
-            quiet(c,order.optInt("months")+" 个月 · "+orderStatus(value(order,"state"))+" · "+a.deviceDate(order,"created"));
-            a.menuRow(c,"orders","查看订单",()->showOrder(order,p),false);
+            String state=value(order,"state");
+            LinearLayout c=surface(orders,LINE,WHITE,14),top=horizontal(c);
+            flexible(top,value(order,"title"),17,INK,true);chip(top,orderStatus(state),statusColor(state),statusFill(state));
+            space(c,5);LinearLayout price=horizontal(c);
+            flexible(price,money(order.optLong("totalFen")),24,INK,true);
+            text(price,"›",24,MUTED,false);
+            text(c,order.optInt("months")+" 个月 · "+a.deviceDate(order,"created"),13,MUTED,false);
+            c.setClickable(true);c.setFocusable(true);c.setContentDescription(value(order,"title")+" "+orderStatus(state)+" "+money(order.optLong("totalFen"))+" 查看订单");
+            c.setOnClickListener(v->{if(!a.busy)showOrder(order,p);});
         }
-        LinearLayout row=a.add(orders,new LinearLayout(a));row.setGravity(Gravity.CENTER);row.setPadding(0,0,0,0);
+        LinearLayout row=horizontal(orders);
         Button prev=a.button(row,"上一页",()->openOrders(p-1)),next=a.button(row,"下一页",()->openOrders(p+1));
         for(Button b:new Button[]{prev,next}){a.secondary(b);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(a.dp(3),0,a.dp(3),0);b.setLayoutParams(lp);}
         prev.setEnabled(p>1);next.setEnabled(rows.length()==20);
-        a.secondary(a.button(orders,"刷新订单",()->openOrders(p)));
+        link(orders,"刷新订单 · 第 "+p+" 页",()->openOrders(p));
+        link(orders,"在线客服",()->a.support.open());
     }
     boolean pending(){return visibleOrder!=null&&"PENDING".equals(value(visibleOrder,"state"));}
     void showOrder(JSONObject o,int p){
@@ -196,16 +268,19 @@ final class MobileShop {
     }
     void drawOrder(){
         heading(detail,"订单详情");JSONObject o=visibleOrder;if(o==null)return;
-        LinearLayout c=a.card(detail);
-        TextView status=a.title(c,orderStatus(value(o,"state")),16);status.setTextColor("PAID".equals(value(o,"state"))?STATUS_GREEN:BLUE);status.setTypeface(MEDIUM);
-        a.title(c,money(o.optLong("totalFen")),32).setTypeface(SEMIBOLD);
+        String state=value(o,"state");
+        LinearLayout hero=surface(detail,LINE,WHITE,18);
+        text(hero,orderStatus(state),18,statusColor(state),true).setGravity(Gravity.CENTER);
+        space(hero,8);text(hero,money(o.optLong("totalFen")),32,INK,true).setGravity(Gravity.CENTER);
+        if("PAID".equals(state)){space(hero,5);text(hero,"平台已确认收款",13,STATUS_GREEN,false).setGravity(Gravity.CENTER);}
+        LinearLayout c=surface(detail,LINE,WHITE,9);
         a.keyValue(c,"套餐",value(o,"title"));
         a.keyValue(c,"周期",o.optInt("months")+" 个月");
         a.keyValue(c,"支付方式",channelLabel(value(o,"channel")));
         a.keyValue(c,"订单编号",value(o,"id"));
         if(!pending()){
-            if("PAID".equals(value(o,"state"))){quiet(c,"平台已确认收款。会员信息已更新或将在刷新后更新。");a.button(detail,"返回首页",()->a.screen("home"));}
-            a.secondary(a.button(detail,"返回订单记录",()->openOrders(1)));return;
+            if("PAID".equals(value(o,"state"))){quiet(c,"会员信息以平台刷新结果为准。");a.button(detail,"返回首页",()->a.screen("home"));}
+            a.secondary(a.button(detail,"返回订单记录",()->openOrders(detailPage)));link(detail,"在线客服",()->a.support.open());return;
         }
         String deadline=value(o,"deadline");
         if(!deadline.isEmpty())quiet(c,"支付截止 "+a.deviceDate(o,"deadline"));
@@ -224,7 +299,7 @@ final class MobileShop {
             a.button(c,"前往支付",()->openCashier(o));
         }else quiet(c,"收款链接尚未生成或不符合 HTTPS 要求，请刷新订单。");
         a.secondary(a.button(detail,"查询支付结果",()->{tries=0;refreshOrder();}));
-        a.menuRow(a.card(detail),"orders","所有订单",()->openOrders(1),false);
+        link(detail,"所有订单",()->openOrders(1));link(detail,"在线客服",()->a.support.open());
     }
     void openCashier(JSONObject o){
         if(a.busy||!a.signedIn||!pending()||o!=visibleOrder)return;
@@ -266,5 +341,5 @@ final class MobileShop {
     void onPage(){handler.removeCallbacks(poll);if("order".equals(a.page))schedule(5000);}
     void resume(){foreground=true;if("order".equals(a.page)&&pending()){tries=0;schedule(1200);}}
     void pause(){foreground=false;handler.removeCallbacks(poll);}
-    void reset(){pause();catalog=null;selectedPlan=null;visibleOrder=null;selectedMethod=null;methods=Collections.emptyList();requestId="";requestChoice="";foreground=true;orderPage=1;detailPage=1;}
+    void reset(){pause();catalog=null;selectedPlan=null;visibleOrder=null;selectedMethod=null;methods=Collections.emptyList();requestId="";requestChoice="";foreground=true;orderPage=1;detailPage=1;browsePeriod=1;browseId="";}
 }

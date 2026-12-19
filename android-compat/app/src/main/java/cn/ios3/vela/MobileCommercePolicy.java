@@ -25,6 +25,11 @@ final class MobileCommercePolicy {
           .divide(BigDecimal.valueOf(10000),0,RoundingMode.HALF_UP).longValueExact();
         return Math.addExact(Math.addExact(baseFen,fee),fixedFen);
     }
+    static long saving(long monthlyFen,long periodFen,int months){
+        if(monthlyFen<=0||periodFen<=0||(months!=3&&months!=12))return 0;
+        try{return Math.max(0,Math.subtractExact(Math.multiplyExact(monthlyFen,months),periodFen));}
+        catch(ArithmeticException ex){return 0;}
+    }
     static String money(long fen){return "¥"+BigDecimal.valueOf(fen,2).toPlainString();}
     static String channel(String kind){
         switch(kind){case "alipay":case "ALIPAY":return "ALIPAY";case "wxpay":case "WECHAT":return "WECHAT";case "USDT":return "USDT";default:return "";}
