@@ -35,10 +35,29 @@ with tempfile.TemporaryDirectory() as d:
     config['inbounds'][0]['tls']['reality']['handshake']=dict(server='127.0.0.1',server_port=27443)
     config.pop('route')
     server=run(config)
+    outputs={}
     for out in [dict(type='shadowsocks',server_port=24444,method='2022-blake3-aes-256-gcm',password=secret+':'+peer['password']),
       dict(type='vless',server_port=24443,uuid=peer['uuid'],flow='xtls-rprx-vision',tls=dict(enabled=True,server_name='localhost',utls=dict(enabled=True,fingerprint='chrome'),reality=dict(enabled=True,public_key=public,short_id=cfg['shortId'])))]:
         out['server']='127.0.0.1'
+        outputs[out['type']]=out
         client=run(dict(inbounds=[dict(type='socks',listen='127.0.0.1',listen_port=28990)],outbounds=[out]))
         try:measure(out['type'],['--socks5','127.0.0.1:28990','http://127.0.0.1:28991/probe'])
         finally:client.terminate();client.wait()
+    classes=Path(d)/'classes'
+    sp.check_call(['javac','-d',str(classes),node.parents[1]/'android-compat/app/src/main/java/cn/ios3/vela/ProtocolOrder.java',node.parents[1]/'qa/Recovery.java'])
+    order=sp.check_output(['java','-cp',str(classes),'cn.ios3.vela.Recovery'],text=True).split()
+    args=['--socks5','127.0.0.1:28990','http://127.0.0.1:28991/probe']
+    def start(k):
+        return run(dict(inbounds=[dict(type='socks',listen='127.0.0.1',listen_port=28990)],outbounds=[outputs[k]]))
+    client=start('vless')
+    fetch(args)
+    client.terminate();client.wait()
+    try:fetch(args)
+    except sp.CalledProcessError:pass
+    else:raise RuntimeError('failed to interrupt')
+    assert order[0]=='3'
+    client=start('shadowsocks')
+    fetch(args)
+    print('RESULT VLESS interrupted -> Android candidate 3 -> Shadowsocks verified 4 MiB')
+    client.terminate();client.wait()
     server.terminate();tls.terminate()
