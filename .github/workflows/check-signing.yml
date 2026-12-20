@@ -24,3 +24,6 @@ jobs:
           sudo env b="$b" root="$root" win="$win" apk="$apk" zip="$zip" manifest="$manifest" bash -euo pipefail "$b/test"
           test -s "$b/olvu-update.json"
           sudo rm -rf "$b/testkeys"
+      - shell: pwsh
+        run: |
+          [void][scriptblock]::Create((Get-Content qa/rc2/Test.ps1 -Raw))

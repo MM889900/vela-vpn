@@ -55,7 +55,7 @@ if test -f initial && ! test -e olvu.p12; then
 fi
 test -s olvu.p12
 rm -f initial
-apksigner sign --ks olvu.p12 --ks-key-alias olvu --ks-pass file:pass --key-pass file:pass --out /out/OLVU-Android-14.apk /out/unsigned.apk
+apksigner sign --ks olvu.p12 --ks-key-alias olvu --ks-pass file:pass --out /out/OLVU-Android-14.apk /out/unsigned.apk
 apksigner verify --verbose --print-certs /out/OLVU-Android-14.apk
 SIGN
 (
