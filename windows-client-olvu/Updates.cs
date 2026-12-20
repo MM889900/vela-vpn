@@ -9,14 +9,14 @@ using System.Threading.Tasks;
 using System.Windows;
 namespace Vela;
 public partial class Shell {
- const int Build=14;
+ const int Build=15;
  bool updating;
  async Task CheckUpdates(bool manual){
  if(updating||closing)return;
  updating=true;
  try{
  using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromMinutes(4),MaxResponseContentBufferSize=262144};
- client.DefaultRequestHeaders.UserAgent.ParseAdd("OLVU/3.0-RC2");
+ client.DefaultRequestHeaders.UserAgent.ParseAdd("OLVU/3.0-RC3");
  using var doc=JsonDocument.Parse(await client.GetByteArrayAsync(Site+"/downloads/olvu-update.json"));
  var meta=doc.RootElement;
  int version=meta.GetProperty("build").GetInt32();

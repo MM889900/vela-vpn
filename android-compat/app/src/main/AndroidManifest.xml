@@ -3,13 +3,13 @@
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
- <application android:label="OLVU RC2" android:icon="@drawable/olvu_icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/OlvuTheme">
+ <application android:label="OLVU RC3" android:icon="@drawable/olvu_icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/OlvuTheme">
   <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.update" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_files"/></provider>
   <service android:name=".OlvuVpn" android:permission="android.permission.BIND_VPN_SERVICE" android:foregroundServiceType="systemExempted" android:exported="false">
     <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
     <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
   </service>
-  <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:exported="true">
+  <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
  </application>

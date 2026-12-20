@@ -46,14 +46,12 @@ public final class MainActivity extends Activity implements Tunnel {
   boolean smart;
   volatile boolean ready;
   boolean signedIn;
-  static final int BLUE=0xff3157ce, INK=0xff141619, PAPER=0xfff5f7fa, MUTED=0xff626c79, SECONDARY=0xff525d6b, STATUS_GREEN=0xff16865d, PALE=0xffe4eafb, WHITE=0xffffffff, LINE=0xffe1e5ec;
+  static final int BLUE=0xff365ddb, INK=0xff141619, PAPER=0xfff5f7fa, MUTED=0xff626c79, SECONDARY=0xff525d6b, STATUS_GREEN=0xff16865d, PALE=0xffe4eafb, WHITE=0xffffffff, LINE=0xffe1e5ec;
   LinearLayout menu, routes, member, settings, devicePage, deviceCards;
-  TextView connection, lineName, quota, memberDetails, homeQuota, traffic, menuEmail, menuPlan, memberEmail;
+  TextView connection, lineName, quota, memberDetails, homeQuota, menuEmail, menuPlan, memberEmail;
   LinearLayout routeCards;
   MobileShop shop;
   MobileSupport support;
-  long sampleAt, sampleRx, sampleTx;
-  String trafficText="↓ — Mbps    ↑ — Mbps";
   View halo;
   android.graphics.drawable.Drawable powerIcon;
   Button split,global,toggle,routeButton;
@@ -161,7 +159,7 @@ public final class MainActivity extends Activity implements Tunnel {
     if(!busy&&message!=null){message.setText("");message.setVisibility(View.GONE);}
     if(name.equals("home"))render();
     if(name.equals("routes"))drawRoutes();
-    shop.onPage();
+    shop.onPage();theme();
     rootView.post(()->rootView.scrollTo(0,0));
   }
   void back(){
@@ -189,7 +187,7 @@ public final class MainActivity extends Activity implements Tunnel {
     String model=(""+Build.MANUFACTURER+" "+Build.MODEL).replaceAll("[\\p{Cntrl}]","").trim();
     if(model.isEmpty())model="Android";
     if(model.length()>100)model=model.substring(0,100);
-    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-rc.2");
+    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-rc.3");
   }
   JSONObject deviceInventory() throws Exception {
     if(account!=null&&account.optInt("deviceManagement")==1)return request("device/list",null);
@@ -272,30 +270,126 @@ public final class MainActivity extends Activity implements Tunnel {
       JSONObject inv=deviceInventory();ui(()->drawDevices(inv));note(action+"成功");
     })).show();
   }
+  Regions regions;
+  FrameLayout homeFlag;
+  TextView expiryValue,usageValue,brand;
+  boolean automatic=true;
+  final Map<String,Integer> delay=new HashMap<>();
+  final ExecutorService probes=Executors.newFixedThreadPool(3);
+  volatile int generation;
+  void measure(JSONArray nodesData){
+    int gen=++generation;delay.clear();
+    for(int i=0;i<nodesData.length();i++){
+      JSONObject row=nodesData.optJSONObject(i);if(row==null)continue;
+      String id=row.optString("id"),host=row.optString("host");
+      if(host.isEmpty())continue;
+      probes.execute(()->{
+        if(gen!=generation||closed||up)return;
+        int ms=Regions.ping(host);
+        ui(()->{if(gen!=generation||up)return;
+          delay.put(id,ms);if(automatic&&!busy)pickBest();
+          if("routes".equals(page))drawRoutes();
+        });
+      });
+    }
+  }
+  void pickBest(){
+    int best=-1,low=Integer.MAX_VALUE;
+    for(int i=0;i<nodeIds.size();i++){int ms=delay.getOrDefault(nodeIds.get(i),-1);if(ms>=0&&ms<low){low=ms;best=i;}}
+    if(best>=0)nodes.setSelection(best);
+    updateLine();
+  }
+  FrameLayout flagView(String name){
+    FrameLayout f=new FrameLayout(this);setFlag(f,name);return f;
+  }
+  void setFlag(FrameLayout slot,String name){
+    if(name.equals(slot.getTag()))return;
+    slot.setTag(name);slot.removeAllViews();
+    android.graphics.Bitmap image=regions.flag(name);
+    if(image==null){slot.addView(new MenuIcon("routes"),new FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER));return;}
+    ImageView im=new ImageView(this);im.setImageBitmap(image);im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    im.setBackground(shape(WHITE,3));im.setClipToOutline(true);
+    slot.addView(im,new FrameLayout.LayoutParams(dp(27),dp(19),Gravity.CENTER));
+  }
+  int appearance;
+  boolean dark(){return appearance==2||appearance==0&&(getResources().getConfiguration().uiMode&48)==32;}
+  final WeakHashMap<View,Integer> originalText=new WeakHashMap<>(),originalBg=new WeakHashMap<>();
+  int themed(int c){
+    if(!dark())return c;
+    if(c==INK)return 0xfff1f2f5;
+    if(c==SECONDARY||c==MUTED)return 0xffaab2c0;
+    if(c==PAPER)return 0xff111216;
+    if(c==WHITE)return 0xff1c1e24;
+    if(c==LINE)return 0xff333742;
+    if(c==PALE||c==0xffedf0f5)return 0xff2b354b;
+    if(c==BLUE)return 0xff9ebaff;
+    if(c==STATUS_GREEN)return 0xff49c99a;
+    return c;
+  }
+  void palette(View v){
+    if(v==power||v==halo||v==split||v==global||v==connection||v==login||v==null)return;
+    if(v instanceof TextView){
+      TextView t=(TextView)v;int color=originalText.computeIfAbsent(t,k->t.getCurrentTextColor());
+      if(color!=WHITE)t.setTextColor(themed(color));
+    }
+    if(v.getBackground() instanceof android.graphics.drawable.GradientDrawable){
+      android.graphics.drawable.GradientDrawable bg=(android.graphics.drawable.GradientDrawable)v.getBackground();
+      if(bg.getColor()!=null){
+        int c=originalBg.computeIfAbsent(v,k->bg.getColor().getDefaultColor());
+        if(c!=BLUE){bg.setColor(themed(c));if(c==WHITE)bg.setStroke(0,0);}
+      }
+    }else if(v.getBackground() instanceof android.graphics.drawable.ColorDrawable){
+      android.graphics.drawable.ColorDrawable bg=(android.graphics.drawable.ColorDrawable)v.getBackground();
+      int c=originalBg.computeIfAbsent(v,k->bg.getColor());if(c==LINE)bg.setColor(themed(c));
+    }
+    if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)palette(g.getChildAt(i));}
+  }
+  void theme(){
+    boolean night=dark()&&Arrays.asList("home","menu","routes","member","settings","devices").contains(page);
+    int bg=night?themed(PAPER):"login".equals(page)?WHITE:PAPER;
+    rootView.setBackgroundColor(bg);getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
+    getWindow().getDecorView().setSystemUiVisibility(night?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    palette(header);brand.setTextColor(night?themed(INK):INK);toggle.setTextColor(night?themed(INK):INK);palette(home);palette(routes);palette(menu);palette(member);palette(settings);palette(devicePage);
+    if(message!=null)message.setTextColor(themed(MUTED));
+    paintModes();
+  }
+  @Override public void onConfigurationChanged(android.content.res.Configuration cfg){
+    super.onConfigurationChanged(cfg);if(split!=null){theme();render();}
+  }
+  TextView metric(LinearLayout parent,String label){
+    LinearLayout col=new LinearLayout(this);col.setOrientation(1);parent.addView(col,new LinearLayout.LayoutParams(0,-2,1));
+    TextView t=title(col,label,12);t.setTextColor(MUTED);t.setPadding(0,0,0,dp(3));
+    TextView v=title(col,"—",14);v.setPadding(0,0,0,0);return v;
+  }
   void updateLine(){
     Object item=nodes.getSelectedItem();
-    lineName.setText(item==null?"暂无可用线路":item.toString());
+    String n=item==null?"":item.toString();
+    boolean auto=automatic&&!up;
+    lineName.setText(item==null?"暂无可用线路":auto?"自动选择线路":Regions.label(n));
+    setFlag(homeFlag,auto?"":n);
   }
   void updateAccount(JSONObject data){
     JSONObject user=data.optJSONObject("user"), access=data.optJSONObject("access");
     if(user!=null){String addr=user.optString("email","");if(!addr.isEmpty()){menuEmail.setText(addr);memberEmail.setText(addr);}}
+    if(access==null){expiryValue.setText("—");usageValue.setText("—");}
     if(access!=null)showQuota(access);
-    else {plan.setText("尚未订阅");menuPlan.setText("未订阅");homeQuota.setText("选择适合的套餐");quota.setText("—");memberDetails.setText("尚未订阅");}
+    else {plan.setText("尚未订阅");menuPlan.setText("未订阅");usageValue.setText("—");quota.setText("—");memberDetails.setText("尚未订阅");}
   }
   void showQuota(JSONObject a){
     String title=a.optString("title","尚未订阅"),until=a.optString("until","");
     String end;
     try{end=java.time.Instant.parse(until).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();}
     catch(Exception ex){end="—";}
+    expiryValue.setText(end);usageValue.setText("—");
     boolean valid=MobileCommercePolicy.active(until,System.currentTimeMillis());
     plan.setText(title+(valid?"会员":" · 已到期"));
     menuPlan.setText(title+" · "+(valid?"有效至 "+end:"已到期"));
     try{
       long total=Long.parseLong(a.getString("quota")),used=Long.parseLong(a.getString("used"));
       quota.setText(String.format(java.util.Locale.ROOT,"%.2f GiB",Math.max(0,total-used)/1073741824d));
-      homeQuota.setText("剩余 "+quota.getText()+" · "+end+" 到期");
+      usageValue.setText(quota.getText());
       memberDetails.setText(title+"  ·  "+(valid?"有效":"已到期")+"\n到期 "+end+"  ·  "+a.optInt("slots",0)+" 台设备");
-    }catch(Exception ex){quota.setText("—");homeQuota.setText("到期 "+end);memberDetails.setText(title+" · "+end);}
+    }catch(Exception ex){quota.setText("—");usageValue.setText("—");memberDetails.setText(title+" · "+end);}
   }
   void drawRoutes(){
     if(routeCards==null)return;
@@ -303,25 +397,34 @@ public final class MainActivity extends Activity implements Tunnel {
     int selected=nodes.getSelectedItemPosition();
     if(nodes.getCount()==0){title(routeCards,"暂无可用线路，请刷新。",14).setTextColor(MUTED);return;}
     LinearLayout card=card(routeCards);
+    Button choose=button(card,automatic?"自动选择最佳线路   ✓":"自动选择最佳线路",()->{
+      if(up||busy){note("请先断开再切换");return;}automatic=true;pickBest();screen("home");
+    });secondary(choose);
     for(int i=0;i<nodes.getCount();i++){
       final int index=i;String label=nodes.getItemAtPosition(i).toString();
       LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(10),dp(12),dp(10),dp(12));row.setMinimumHeight(dp(58));row.setBackground(pressable(10));
-      card.addView(row,new LinearLayout.LayoutParams(-1,-2));row.addView(new MenuIcon("routes"),new LinearLayout.LayoutParams(dp(34),dp(34)));
-      TextView t=new TextView(this);t.setText(label);t.setTextSize(16);t.setTypeface(MEDIUM);t.setTextColor(INK);t.setPadding(dp(13),0,0,0);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
-      TextView flag=new TextView(this);flag.setText(i==selected?"已选":"›");flag.setTextSize(i==selected?13:22);flag.setTextColor(i==selected?BLUE:MUTED);row.addView(flag);
-      row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->{if(busy||up){note("请先断开连接再切换线路");return;}nodes.setSelection(index);updateLine();screen("home");});
+      card.addView(row,new LinearLayout.LayoutParams(-1,-2));row.addView(flagView(label),new LinearLayout.LayoutParams(dp(34),dp(34)));
+      TextView t=new TextView(this);t.setText(Regions.label(label));t.setTextSize(15);t.setTypeface(MEDIUM);t.setTextColor(INK);t.setPadding(dp(13),0,0,0);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+      int ms=i<nodeIds.size()?delay.getOrDefault(nodeIds.get(i),-1):-1;
+      boolean chosen=i==selected&&(!automatic||up);
+      TextView flag=new TextView(this);flag.setText((ms<0?"—":ms+" ms")+(chosen?"   ✓":""));flag.setTextSize(13);flag.setTextColor(chosen?BLUE:MUTED);row.addView(flag);
+      row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->{if(busy||up){note("请先断开连接再切换线路");return;}automatic=false;nodes.setSelection(index);updateLine();screen("home");});
       if(i<nodes.getCount()-1)divider(card);
     }
+    palette(routeCards);
   }
   void mode(boolean choice){
     if(up||busy){note("请先断开再切换");return;}
     smart=choice;
     getSharedPreferences("device",MODE_PRIVATE).edit().putBoolean("smart",smart).apply();
+    paintModes();
+  }
+  void paintModes(){
     for(Button b:new Button[]{split,global}){
       boolean on=(b==split)==smart;
       android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-      bg.setColor(on?BLUE:0xffedf0f5);bg.setCornerRadius(dp(11));
-      b.setBackgroundTintList(null);b.setBackground(bg);b.setTextColor(on?WHITE:INK);
+      bg.setColor(on?(dark()?BLUE:WHITE):themed(0xffedf0f5));bg.setCornerRadius(dp(11));
+      b.setBackgroundTintList(null);b.setBackground(bg);b.setTextColor(on?(dark()?WHITE:BLUE):themed(SECONDARY));
     }
   }
   String allowed(boolean split) throws Exception {
@@ -337,40 +440,42 @@ public final class MainActivity extends Activity implements Tunnel {
     home.removeView(power);home.setGravity(Gravity.CENTER_HORIZONTAL);
     home.setPadding(0,dp(12),0,0);
     // Retain the same tunnel controls, but organize the screen around one obvious action.
-    int diameter=Math.min(218,Math.max(184,getResources().getConfiguration().screenWidthDp-112));
+    int diameter=Math.min(210,Math.max(174,getResources().getConfiguration().screenHeightDp/3));
     FrameLayout rings=new FrameLayout(this);
     LinearLayout.LayoutParams ringLp=new LinearLayout.LayoutParams(dp(diameter),dp(diameter));
     ringLp.setMargins(0,dp(13),0,dp(5));home.addView(rings,ringLp);
-    for(int d:new int[]{diameter,diameter-28}){
-      View v=d==diameter-28?power:new View(this);
+    for(int d:new int[]{diameter,diameter-24}){
+      View v=d==diameter-24?power:new View(this);
       if(d==diameter)halo=v;v.setBackgroundTintList(null);
       rings.addView(v,new FrameLayout.LayoutParams(dp(d),dp(d),Gravity.CENTER));
     }
-    power.setTextSize(18);power.setTypeface(SEMIBOLD);power.setGravity(Gravity.CENTER);power.setPadding(0,dp(25),0,dp(21));
+    power.setTextSize(16);power.setTypeface(MEDIUM);power.setGravity(Gravity.CENTER);power.setPadding(0,dp(25),0,dp(21));
     powerIcon=getDrawable(R.drawable.ic_power).mutate();
-    powerIcon.setBounds(0,0,dp(54),dp(54));power.setCompoundDrawables(null,powerIcon,null,null);power.setCompoundDrawablePadding(dp(10));
-    connection=center(home,"未连接",16);connection.setTypeface(MEDIUM);connection.setPadding(0,dp(5),0,dp(3));
-    traffic=center(home,trafficText,13);traffic.setPadding(0,0,0,dp(12));traffic.setTextColor(MUTED);
+    powerIcon.setBounds(0,0,dp(49),dp(49));power.setCompoundDrawables(null,powerIcon,null,null);power.setCompoundDrawablePadding(dp(10));
+    connection=center(home,"未连接",14);connection.setTypeface(MEDIUM);connection.setPadding(0,dp(5),0,dp(3));
     LinearLayout modes=add(home,new LinearLayout(this));modes.setGravity(Gravity.CENTER);modes.setPadding(dp(3),dp(3),dp(3),dp(3));modes.setBackground(shape(0xffedf0f5,14));
-    LinearLayout.LayoutParams modesLp=new LinearLayout.LayoutParams(dp(248),dp(49));modesLp.setMargins(0,dp(3),0,dp(17));modes.setLayoutParams(modesLp);
+    LinearLayout.LayoutParams modesLp=new LinearLayout.LayoutParams(dp(228),dp(48));modesLp.setMargins(0,dp(13),0,dp(17));modes.setLayoutParams(modesLp);
     split=button(modes,"智能",()->mode(true));global=button(modes,"全局",()->mode(false));
     for(Button b:new Button[]{split,global}){
-      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1f);lp.setMargins(dp(2),0,dp(2),0);b.setLayoutParams(lp);b.setMinHeight(0);b.setPadding(0,0,0,0);b.setTextSize(15);
+      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1f);lp.setMargins(dp(2),0,dp(2),0);b.setLayoutParams(lp);b.setMinHeight(0);b.setPadding(0,0,0,0);b.setTextSize(14);
     }
     mode(getSharedPreferences("device",MODE_PRIVATE).getBoolean("smart",true));
-    LinearLayout route=card(home);route.setPadding(dp(13),dp(12),dp(8),dp(12));route.setOrientation(0);route.setGravity(Gravity.CENTER_VERTICAL);
-    route.addView(new MenuIcon("routes"),new LinearLayout.LayoutParams(dp(36),dp(36)));
+    LinearLayout m=card(home);m.setPadding(dp(14),dp(6),dp(12),dp(15));m.setBackground(shape(WHITE,16));
+    LinearLayout route=add(m,new LinearLayout(this));route.setPadding(0,dp(8),0,dp(9));route.setOrientation(0);route.setGravity(Gravity.CENTER_VERTICAL);
+    homeFlag=flagView("");route.addView(homeFlag,new LinearLayout.LayoutParams(dp(36),dp(36)));
     LinearLayout detail=new LinearLayout(this);detail.setOrientation(1);detail.setPadding(dp(11),0,0,0);route.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
     TextView label=title(detail,"当前线路",12);label.setTextColor(MUTED);label.setPadding(0,0,0,dp(3));
-    lineName=title(detail,"选择线路",17);lineName.setTypeface(MEDIUM);lineName.setPadding(0,0,0,0);
+    lineName=title(detail,"选择线路",15);lineName.setTypeface(MEDIUM);lineName.setPadding(0,0,0,0);
     routeButton=button(route,"›",()->screen("routes"));routeButton.setBackground(pressable(8));routeButton.setTextColor(MUTED);routeButton.setTextSize(24);routeButton.setPadding(0,0,0,0);routeButton.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));routeButton.setContentDescription("选择节点线路");
     route.setOnClickListener(v->screen("routes"));
-    LinearLayout m=card(home);m.setPadding(dp(14),dp(12),dp(10),dp(12));m.setOrientation(1);
+    divider(m);
     LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setOrientation(0);m.addView(top,new LinearLayout.LayoutParams(-1,-2));
-    top.addView(plan,new LinearLayout.LayoutParams(0,-2,1));plan.setText("尚未订阅");plan.setTextSize(17);plan.setTypeface(MEDIUM);plan.setPadding(0,0,0,0);
-    Button renew=button(top,"续费",()->shop.open());renew.setTextColor(WHITE);renew.setLayoutParams(new LinearLayout.LayoutParams(dp(74),dp(42)));renew.setPadding(0,0,0,0);renew.setMinHeight(0);
-    homeQuota=title(m,"剩余流量 —",13);homeQuota.setTextColor(SECONDARY);homeQuota.setPadding(0,dp(7),0,0);
-
+    top.addView(plan,new LinearLayout.LayoutParams(0,-2,1));plan.setText("尚未订阅");plan.setTextSize(15);plan.setTypeface(MEDIUM);plan.setPadding(0,0,0,0);
+    Button renew=button(top,"续费",()->shop.open());secondary(renew);renew.setTextColor(BLUE);renew.setTextSize(13);renew.setLayoutParams(new LinearLayout.LayoutParams(dp(64),dp(36)));renew.setPadding(0,0,0,0);renew.setMinHeight(0);
+    top.setPadding(0,dp(10),0,dp(9));
+    LinearLayout metrics=add(m,new LinearLayout(this));metrics.setPadding(0,0,0,0);
+    expiryValue=metric(metrics,"到期时间");usageValue=metric(metrics,"剩余流量");
+    homeQuota=usageValue;
     menu=add(box,new LinearLayout(this));menu.setOrientation(1);menu.setPadding(0,dp(15),0,0);
     LinearLayout identity=card(menu);identity.setOrientation(0);identity.setGravity(Gravity.CENTER_VERTICAL);identity.setPadding(dp(13),dp(14),dp(10),dp(14));
     identity.addView(new MenuIcon("member",true),new LinearLayout.LayoutParams(dp(44),dp(44)));
@@ -409,6 +514,9 @@ public final class MainActivity extends Activity implements Tunnel {
     LinearLayout sc=card(settings);title(sc,"本机设备",12).setTextColor(MUTED);deviceInfo=title(sc,deviceName,16);
     menuRow(sc,"devices","绑定已有手机设备",()->{if(up||busy){note("请先断开连接");return;}task(()->{JSONObject a=request("desktop",null);ui(()->chooseMobile(a,false));});},true);
     menuRow(sc,"devices","设备管理",this::openDevices,false);
+    menuRow(sc,"settings","外观主题",()->new AlertDialog.Builder(this).setTitle("外观主题").setSingleChoiceItems(new String[]{"跟随系统","浅色","深色"},appearance,(dialog,index)->{
+      appearance=index;getSharedPreferences("device",MODE_PRIVATE).edit().putInt("appearance",index).apply();dialog.dismiss();theme();render();
+    }).show(),false);
     LinearLayout protocols=card(settings);
     title(protocols,"连接协议",15).setTypeface(MEDIUM);
     String[] names={"自动选择","WireGuard","VLESS Vision","Shadowsocks"};
@@ -431,7 +539,7 @@ public final class MainActivity extends Activity implements Tunnel {
     CheckBox autoUpdate=add(settings,new CheckBox(this));
     autoUpdate.setText("启动时检查更新");autoUpdate.setChecked(options.getBoolean("updates",true));
     autoUpdate.setOnCheckedChangeListener((v,val)->options.edit().putBoolean("updates",val).apply());
-    center(settings,"OLVU 3.0 · RC2",12).setTextColor(MUTED);
+    center(settings,"OLVU 3.0 · RC3",12).setTextColor(MUTED);
     devicePage=add(box,new LinearLayout(this));devicePage.setOrientation(1);devicePage.setPadding(0,0,0,0);section(devicePage,"设备管理");
     secondary(button(devicePage,"刷新设备",this::openDevices));
     deviceCards=add(devicePage,new LinearLayout(this));deviceCards.setOrientation(1);deviceCards.setPadding(0,0,0,0);
@@ -485,16 +593,15 @@ public final class MainActivity extends Activity implements Tunnel {
   void render() {
     power.setText(up?"断开连接":busy?"请稍候":"一键连接");
     android.graphics.drawable.GradientDrawable disk=new android.graphics.drawable.GradientDrawable();
-    disk.setShape(android.graphics.drawable.GradientDrawable.OVAL);disk.setColor(ready?BLUE:WHITE);disk.setStroke(dp(1),ready?BLUE:0xffc8d6fa);
-    power.setBackground(disk);power.setTextColor(ready?WHITE:BLUE);powerIcon.setTint(ready?WHITE:BLUE);
-    android.graphics.drawable.GradientDrawable outer=shape(ready?PALE:0xffe7ebf1,105);outer.setShape(android.graphics.drawable.GradientDrawable.OVAL);halo.setBackground(outer);
+    disk.setShape(android.graphics.drawable.GradientDrawable.OVAL);disk.setColor(BLUE);disk.setStroke(dp(1),ready?BLUE:0xffc8d6fa);
+    power.setBackground(disk);power.setTextColor(WHITE);powerIcon.setTint(WHITE);
+    android.graphics.drawable.GradientDrawable outer=shape(themed(PALE),105);outer.setShape(android.graphics.drawable.GradientDrawable.OVAL);halo.setBackground(outer);
 
     
     long sec=up?Math.max(0,(System.currentTimeMillis()-started)/1000):0;
     String duration=String.format(Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);
-    connection.setText(ready?"● "+new String[]{"已连接","WireGuard","VLESS","Shadowsocks"}[running]+"  ·  "+duration:up?"正在确认连接":busy?"正在处理":"未连接");
-    traffic.setText(ready?trafficText:"↓ — Mbps    ↑ — Mbps");
-    connection.setTextColor(ready?STATUS_GREEN:up||busy?BLUE:SECONDARY);
+    connection.setText(ready?"● 已连接    "+duration:up?"正在确认连接":busy?"正在处理":"未连接");
+    connection.setTextColor(themed(ready?STATUS_GREEN:up||busy?BLUE:SECONDARY));
     split.setEnabled(!busy&&!up);global.setEnabled(!busy&&!up);updateLine();
     nodes.setEnabled(!busy && !up);
     refresh.setEnabled(!busy && !up);
@@ -533,6 +640,7 @@ public final class MainActivity extends Activity implements Tunnel {
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    regions=new Regions(this);appearance=getSharedPreferences("device",MODE_PRIVATE).getInt("appearance",0);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     backend = new GoBackend(getApplicationContext());
     SharedPreferences prefs = getSharedPreferences("device", MODE_PRIVATE);
@@ -559,8 +667,8 @@ public final class MainActivity extends Activity implements Tunnel {
     header.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(50)));
     LinearLayout lockup=new LinearLayout(this);lockup.setGravity(Gravity.CENTER);
     ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.olvu_mark);
-    lockup.addView(logo,new LinearLayout.LayoutParams(dp(29),dp(29)));
-    TextView brand=new TextView(this);brand.setText("OLVU");brand.setPadding(dp(8),0,0,0);brand.setTextColor(INK);brand.setTextSize(26);brand.setTypeface(SEMIBOLD);
+    lockup.addView(logo,new LinearLayout.LayoutParams(dp(23),dp(23)));
+    brand=new TextView(this);brand.setText("OLVU");brand.setPadding(dp(8),0,0,0);brand.setTextColor(INK);brand.setTextSize(22);brand.setTypeface(SEMIBOLD);
     lockup.addView(brand);header.addView(lockup,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
     toggle=new Button(this);toggle.setText("☰");toggle.setTextSize(23);toggle.setBackgroundColor(android.graphics.Color.TRANSPARENT);toggle.setTextColor(INK);
     toggle.setContentDescription("打开菜单或返回首页");
@@ -583,7 +691,7 @@ public final class MainActivity extends Activity implements Tunnel {
                 task(
                     () -> {
                       stop();
-                      note("已断开");
+                      note("");
                     });
                 return;
               }
@@ -608,7 +716,7 @@ public final class MainActivity extends Activity implements Tunnel {
                       account = null;bindingKey="";device=0;
                       ui(
                           () -> {
-                            signedIn=false;shop.reset();support.reset();nodeIds.clear();nodes.setAdapter(null);plan.setText("尚未订阅");quota.setText("—");homeQuota.setText("剩余流量  —");memberDetails.setText("尚未登录");menuEmail.setText("我的账号");memberEmail.setText("我的账号");menuPlan.setText("");screen("login");
+                            generation++;automatic=true;delay.clear();signedIn=false;shop.reset();support.reset();nodeIds.clear();nodes.setAdapter(null);plan.setText("尚未订阅");quota.setText("—");usageValue.setText("—");expiryValue.setText("—");memberDetails.setText("尚未登录");menuEmail.setText("我的账号");memberEmail.setText("我的账号");menuPlan.setText("");screen("login");
                             note("本机已退出");
                           });
                     }));
@@ -797,7 +905,7 @@ public final class MainActivity extends Activity implements Tunnel {
         () -> {
           int previous=nodes.getSelectedItemPosition();
           String oldId=previous>=0&&previous<nodeIds.size()?nodeIds.get(previous):"";
-          nodeIds.clear();nodeIds.addAll(ids);
+          nodeIds.clear();nodeIds.addAll(ids);measure(rows);
           showQuota(loaded);showDevice(loaded);
           nodes.setAdapter(
               new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
@@ -817,6 +925,7 @@ public final class MainActivity extends Activity implements Tunnel {
   void connect() {connect(false);}
   void connect(boolean allowNew) {recoveries=0;connect(allowNew,0);}
   void connect(boolean allowNew,int failed) {
+    if(automatic&&failed==0)pickBest();
     boolean splitMode=smart;int index = nodes.getSelectedItemPosition();
     if (index < 0 || index >= nodeIds.size()) {note("当前没有在线节点");return;}
     final String targetNode=nodeIds.get(index);
@@ -876,7 +985,7 @@ public final class MainActivity extends Activity implements Tunnel {
                   + port
                   + "\nAllowedIPs="+allowed(splitMode)+"\nPersistentKeepalive=25\n";
           Config cfg = Config.parse(new ByteArrayInputStream(text.getBytes(UTF_8)));
-          started = verified = System.currentTimeMillis();sampleAt=0;sampleRx=0;sampleTx=0;trafficText="↓ — Mbps    ↑ — Mbps";
+          started = verified = System.currentTimeMillis();
           JSONObject proxy=p.optJSONObject("proxy");
           for(int candidate:ProtocolOrder.candidates(protocol,failed)){
             if(closed)return;
@@ -897,7 +1006,7 @@ public final class MainActivity extends Activity implements Tunnel {
                 }
                 note("隧道启动，等待握手…");return;
               }
-              note("正在验证 "+(candidate==2?"VLESS":"Shadowsocks"));
+              note("正在验证连接…");
               OlvuVpn.launch(this,p,candidate,allowed(splitMode));
               up=true;ready=true;verified=probeAt=System.currentTimeMillis();ui(this::render);note("");return;
             }catch(Exception failure){
@@ -939,12 +1048,6 @@ public final class MainActivity extends Activity implements Tunnel {
         verified = now;ui(()->showQuota(a));
       }
       if(stats==null)return;
-      long rx=stats.totalRx(),tx=stats.totalTx();
-      if(valid&&sampleAt>0&&now>sampleAt&&rx>=sampleRx&&tx>=sampleTx){
-        double down=(rx-sampleRx)*8.0/((now-sampleAt)*1000.0),upRate=(tx-sampleTx)*8.0/((now-sampleAt)*1000.0);
-        trafficText=String.format(Locale.ROOT,"↓ %.2f Mbps    ↑ %.2f Mbps",down,upRate);
-      }
-      sampleAt=now;sampleRx=rx;sampleTx=tx;
       ui(()->{render();if(ready&&"home".equals(page)&&"隧道启动，等待握手…".contentEquals(message.getText()))note("");});
     } catch (Exception e) {
       ready=false;ui(this::render);
@@ -994,6 +1097,6 @@ public final class MainActivity extends Activity implements Tunnel {
           }
         });
     io.shutdown();
-    super.onDestroy();
+    probes.shutdownNow();super.onDestroy();
   }
 }

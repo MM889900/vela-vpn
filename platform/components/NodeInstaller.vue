@@ -89,13 +89,7 @@ function revoke(id: string) {
         WireGuard 和防火墙规则。请在云安全组和主机防火墙放行指定 UDP 端口。
       </p>
       <div class="grid sm:grid-cols-2 gap-x-5">
-        <label
-          >节点名称<input
-            v-model.trim="draft.name"
-            placeholder="例如 东京 01"
-            required
-            maxlength="60"
-        /></label>
+        <OlvuRegionField v-model="draft.name" />
         <label
           >公网 IPv4 或域名<input
             v-model.trim="draft.host"

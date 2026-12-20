@@ -98,12 +98,12 @@ jobs:
           if (!(Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
           & "C:\Program Files (x86)\NSIS\makensis.exe" /DBUILD=..\windows-qa Setup.nsi
           if ($LASTEXITCODE -ne 0) { throw "NSIS build failed" }
-          (Get-FileHash OLVU-Setup-RC2.exe).Hash | Set-Content SHA256.txt
+          (Get-FileHash OLVU-Setup-RC3.exe).Hash | Set-Content SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
           name: OLVU-Windows-RC
           path: |
-            windows-client-olvu/OLVU-Setup-RC2.exe
+            windows-client-olvu/OLVU-Setup-RC3.exe
             windows-client-olvu/SHA256.txt
   android:
     runs-on: ubuntu-latest
@@ -151,24 +151,25 @@ jobs:
           set -euo pipefail
           mkdir -p qa
           cp app/build/outputs/apk/release/app-release-unsigned.apk qa/unsigned.apk
+          unzip -p qa/unsigned.apk assets/flags.txt | cmp - ../regions/flags.txt
           cp "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" qa/apksigner.jar
           javac -d /tmp/olvu-policy app/src/main/java/cn/ios3/vela/ProtocolOrder.java tests/ProtocolOrderTest.java
           java -cp /tmp/olvu-policy cn.ios3.vela.ProtocolOrderTest
-          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-RC2.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-RC2.apk | tee qa/metadata.txt
-          grep -F "versionName='3.0.0-rc.2'" qa/metadata.txt
+          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-RC3.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-RC3.apk | tee qa/metadata.txt
+          grep -F "versionName='3.0.0-rc.3'" qa/metadata.txt
           grep -F "sdkVersion:'26'" qa/metadata.txt
           grep -F "name='cn.ios3.vela.compat'" qa/metadata.txt
           grep -F "OLVU" qa/metadata.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-RC2.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-RC3.apk
           for abi in arm64-v8a armeabi-v7a x86_64; do
-            unzip -Z1 qa/OLVU-Android-RC2.apk | grep -Fx "lib/$abi/libolvu.so"
+            unzip -Z1 qa/OLVU-Android-RC3.apk | grep -Fx "lib/$abi/libolvu.so"
           done
-          unzip -t qa/OLVU-Android-RC2.apk
-          (cd qa && sha256sum OLVU-Android-RC2.apk > SHA256SUMS.txt)
+          unzip -t qa/OLVU-Android-RC3.apk
+          (cd qa && sha256sum OLVU-Android-RC3.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: OLVU-Android-RC2
+          name: OLVU-Android-RC3
           path: android-compat/qa
           retention-days: 14
   source:

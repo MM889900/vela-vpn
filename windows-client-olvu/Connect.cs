@@ -20,10 +20,9 @@ public partial class Shell {
  }}
  void Update(){
  var elapsed=TimeSpan.FromSeconds(Math.Max(0,Tunnel.Stamp()-start));var duration=elapsed.Days>0?elapsed.Days+"天 "+elapsed.ToString(@"hh\:mm\:ss"):elapsed.ToString(@"hh\:mm\:ss");
- state.Text=ready?"已连接 · "+new[]{"","WireGuard","VLESS","Shadowsocks"}[usingProtocol]:active?"正在验证握手":next>0?"等待重连 · "+Math.Max(0,next-Tunnel.Stamp())+" 秒":"未连接";
+ state.Text=ready?"已连接":active?"正在验证握手":next>0?"等待重连 · "+Math.Max(0,next-Tunnel.Stamp())+" 秒":"未连接";
  state.Foreground=ready?StatusGreen:active||next>0?AccentText:Secondary;
  connectionTime.Text=ready?duration:"";connectionTime.Visibility=ready?Visibility.Visible:Visibility.Collapsed;
- if(!ready)rate.Text=active?"正在建立安全隧道":next>0?"可取消自动重连":"点击按钮连接";else if(sample==0)rate.Text="↓  —  Mbps          ↑  —  Mbps";
  tray.Text=ready?"OLVU · 已连接":active?"OLVU · 等待握手":"OLVU · 未连接";}
  void Routes(){
  StartPage("节点线路");
@@ -37,7 +36,10 @@ public partial class Shell {
  var card=Card(list,true);var row=Add(card,new DockPanel());var key="fav"+n.id;
  var favorite=Click(row,Pref(key,false)?"★":"☆",()=>{Save(key,!Pref(key,false));Draw();});favorite.Background=Mint;favorite.Width=40;favorite.Padding=new Thickness(6,7,6,7);DockPanel.SetDock(favorite,Dock.Right);
  var choice=Click(row,"",()=>{Idle();picked=n.id;Home();});choice.Background=(active?chosen?.id==n.id:picked==n.id)?Mint:Surface;choice.HorizontalContentAlignment=HorizontalAlignment.Stretch;choice.Padding=new Thickness(7,4,7,4);choice.IsEnabled=!active&&next==0;
- var contents=new StackPanel();choice.Content=contents;var name=Add(contents,T(n.name,16,true));name.Margin=new Thickness(0);var latency=Add(contents,T(n.latency<0?"延迟未测":n.latency+" ms",12));latency.Margin=new Thickness(0,3,0,0);
+ var line=new DockPanel();choice.Content=line;
+ var flag=Region(n.name);flag.Margin=new Thickness(0,0,11,0);Add(line,flag);
+ var mark=Add(line,T((active?chosen?.id==n.id:picked==n.id)?"✓":"",16,true));mark.Foreground=AccentText;DockPanel.SetDock(mark,Dock.Right);
+ var contents=Add(line,new StackPanel());var name=Add(contents,T(Label(n.name),14,true));name.Margin=new Thickness(0);var latency=Add(contents,T(n.latency<0?"延迟未测":n.latency+" ms",12));latency.Margin=new Thickness(0,3,0,0);
  }
  if(list.Children.Count==0)Add(list,T("没有可用的匹配线路。"));}
  search.TextChanged+=(_,_)=>Draw();Draw();if(active||next>0)Note("切换线路前请先断开连接。");
@@ -60,9 +62,11 @@ public partial class Shell {
  var check=Add(c,new CheckBox{Content=pair.Item2,IsChecked=Pref(pair.Item1),Margin=new Thickness(6,8,6,8)});
  check.Click+=(_,_)=>Save(pair.Item1,check.IsChecked==true);}
  Add(c,T("智能分流按 IPv4 地址段判断。断开和重连期间可能使用本机网络。",12));
- var appearance=Card(body,true);Add(appearance,T("外观",15,true));var modes=Add(appearance,new System.Windows.Controls.Primitives.UniformGrid{Columns=2});
- foreach(var dark in new[]{false,true})Click(modes,dark?"深色":"浅色",()=>{Save("Dark",dark);ApplyTheme(dark);Settings();},Pref("Dark",false)==dark);
- B(c,"检查更新 · RC2",async()=>{Idle();await CheckUpdates(true);});
+ var appearance=Card(body,true);Add(appearance,T("外观",15,true));var modes=Add(appearance,new System.Windows.Controls.Primitives.UniformGrid{Columns=3});
+ bool follow=Pref("FollowSystem",prefs.GetValue("Dark")==null);
+ Click(modes,"系统",()=>{Save("FollowSystem",true);ApplyTheme(IsDark());Settings();},follow);
+ foreach(var dark in new[]{false,true})Click(modes,dark?"深色":"浅色",()=>{Save("FollowSystem",false);Save("Dark",dark);ApplyTheme(dark);Settings();},!follow&&Pref("Dark",false)==dark);
+ B(c,"检查更新 · RC3",async()=>{Idle();await CheckUpdates(true);});
  var account=Card(body,true);Add(account,T("账户",15,true));Add(account,T(email==""?"已登录":email,13));
  B(account,"刷新套餐和设备",async()=>{Idle();await Load();Settings();}).IsEnabled=!active&&next==0;
  Click(account,"网页用户中心   ↗",()=>Open(Site+"/account"));
@@ -88,7 +92,7 @@ public partial class Shell {
  foreach(var candidate in Order.Try(mode,retry?usingProtocol:0)){
     if(candidate==1&&!Tunnel.Installed||candidate==2&&!(p.proxy?.vlessPort>0)||candidate==3&&!(p.proxy?.ssPort>0))continue;
     try{
-        Note("正在验证 "+new[]{"","WireGuard","VLESS","Shadowsocks"}[candidate]);
+        Note("正在验证连接…");
         start=Tunnel.Stamp();
         if(candidate==1){
             await Task.Run(()=>Tunnel.Start(p,smart));
@@ -98,8 +102,8 @@ public partial class Shell {
                 if(!ok)throw new Exception("握手超时");
             }
         }else await ProxyEngine.Start(p,smart,candidate);
-        usingProtocol=candidate;active=true;ready=candidate!=1;verified=lastProbe=Tunnel.Stamp();sample=0;next=0;
-        if(page=="首页")Home();Note(ready?"已连接":"等待 WireGuard 握手…");return;
+        usingProtocol=candidate;active=true;ready=candidate!=1;verified=lastProbe=Tunnel.Stamp();next=0;
+        if(page=="首页")Home();Note("");return;
     }catch{
         if(candidate==1&&Tunnel.Leftover())await Task.Run(Tunnel.Stop);
         if(candidate!=1)ProxyEngine.Stop();
@@ -130,9 +134,7 @@ public partial class Shell {
  if(usingProtocol==1)ok=await Task.Run(()=>Tunnel.Connected(chosen.publicKey,start));
  else {ok=ProxyEngine.Running;if(now-lastProbe>=20){lastProbe=now;ok=await ProxyEngine.Probe();}}
  if(!ok){if(ready||now-start>45)throw new Exception("线路没有有效握手");return;}
- if(now-start>120)attempts=0; if(!ready){ready=true;attempts=0;if(page=="首页"){Home();Note("");}else Note("已连接 · "+chosen.name);}
- var bytes=usingProtocol==1?await Task.Run(Tunnel.Usage):ProxyEngine.Usage();
- if(bytes!=null){if(sample>0&&now>sample)rate.Text=Tunnel.Rate(bytes[0]-rx,bytes[1]-tx,now-sample);rx=bytes[0];tx=bytes[1];sample=now;}
+ if(now-start>120)attempts=0; if(!ready){ready=true;attempts=0;if(page=="首页"){Home();Note("");}else Note("");}
  Update();
  if(active&&pending!=""&&now>=poll){try{await CheckOrder();}catch{Note("订单查询失败，请稍后刷新。");}}
  }catch(Exception ex){

@@ -346,7 +346,9 @@ function transfer(op: string, id: string) {
           "
         >
           <div class="grid sm:grid-cols-2 gap-x-5">
-            <label v-for="f in fields" :key="f">
+            <template v-for="f in fields" :key="f">
+              <OlvuRegionField v-if="i===6 && f==='name'" v-model="edit.name" />
+              <label v-else>
               <input
                 v-if="typeof edit[f] === 'boolean'"
                 type="checkbox"
@@ -377,7 +379,7 @@ function transfer(op: string, id: string) {
                   !['support', 'summary', 'banner', 'logo'].includes(f)
                 "
               />
-            </label>
+            </label></template>
           </div>
           <div class="actions">
             <button class="btn" :disabled="p.busy">保存</button

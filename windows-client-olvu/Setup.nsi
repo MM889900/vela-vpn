@@ -4,13 +4,15 @@ Unicode true
 !ifndef BUILD
 !define BUILD "publish"
 !endif
-Name "OLVU RC2"
-OutFile "OLVU-Setup-RC2.exe"
+Name "OLVU RC3"
+OutFile "OLVU-Setup-RC3.exe"
 RequestExecutionLevel admin
 InstallDir "$PROGRAMFILES64\OlvuRC1"
 SetCompressor /SOLID zlib
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\Vela.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "启动 OLVU"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -48,8 +50,9 @@ Sleep 1500
 File /r "${BUILD}\*.*"
 WriteUninstaller "$INSTDIR\Uninstall.exe"
 Delete "$DESKTOP\OLVU RC1.lnk"
-CreateShortcut "$DESKTOP\OLVU RC2.lnk" "$INSTDIR\Vela.exe"
-WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1" "DisplayName" "OLVU RC2"
+Delete "$DESKTOP\OLVU RC2.lnk"
+CreateShortcut "$DESKTOP\OLVU RC3.lnk" "$INSTDIR\Vela.exe"
+WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1" "DisplayName" "OLVU RC3"
 WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 Section "Uninstall"
@@ -58,7 +61,7 @@ SetShellVarContext all
 MessageBox MB_OKCANCEL "请确认已断开并退出 OLVU。保留共享的 WireGuard 组件。" IDOK go
 Abort
 go:
-Delete "$DESKTOP\OLVU RC2.lnk"
+Delete "$DESKTOP\OLVU RC3.lnk"
 DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1"
 
 !include "files.nsh"
