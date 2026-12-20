@@ -6,9 +6,9 @@ android {
    applicationId 'cn.ios3.vela.compat'
    minSdk 26
    targetSdk 35
-   versionCode 13
+   versionCode 14
    ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
-   versionName '3.0.0-rc.1'
+   versionName '3.0.0-rc.2'
  }
  compileOptions {
    coreLibraryDesugaringEnabled true
@@ -18,6 +18,7 @@ android {
  packaging { jniLibs { useLegacyPackaging true } }
 }
 dependencies {
+  implementation "androidx.core:core:1.13.1"
   coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
   implementation 'com.wireguard.android:tunnel:1.0.20260102'
 }

@@ -20,7 +20,7 @@ public partial class Shell {
  }}
  void Update(){
  var elapsed=TimeSpan.FromSeconds(Math.Max(0,Tunnel.Stamp()-start));var duration=elapsed.Days>0?elapsed.Days+"天 "+elapsed.ToString(@"hh\:mm\:ss"):elapsed.ToString(@"hh\:mm\:ss");
- state.Text=ready?"已连接":active?"正在验证握手":next>0?"等待重连 · "+Math.Max(0,next-Tunnel.Stamp())+" 秒":"未连接";
+ state.Text=ready?"已连接 · "+new[]{"","WireGuard","VLESS","Shadowsocks"}[usingProtocol]:active?"正在验证握手":next>0?"等待重连 · "+Math.Max(0,next-Tunnel.Stamp())+" 秒":"未连接";
  state.Foreground=ready?StatusGreen:active||next>0?AccentText:Secondary;
  connectionTime.Text=ready?duration:"";connectionTime.Visibility=ready?Visibility.Visible:Visibility.Collapsed;
  if(!ready)rate.Text=active?"正在建立安全隧道":next>0?"可取消自动重连":"点击按钮连接";else if(sample==0)rate.Text="↓  —  Mbps          ↑  —  Mbps";
@@ -56,12 +56,13 @@ public partial class Shell {
  Add(c,T("只选择属于本机的原有设备，避免与其他设备共用连接授权。",12));
  B(c,"管理已绑定设备",DevicesPage);
  combo.SelectionChanged+=(_,_)=>device=(combo.SelectedItem as Device)?.id??0;
- foreach(var pair in new[]{("Retry","断线后自动重连"),("Tray","最小化到系统托盘")}){
+ foreach(var pair in new[]{("AutoUpdate","启动时检查更新"),("Retry","断线后自动重连"),("Tray","最小化到系统托盘")}){
  var check=Add(c,new CheckBox{Content=pair.Item2,IsChecked=Pref(pair.Item1),Margin=new Thickness(6,8,6,8)});
  check.Click+=(_,_)=>Save(pair.Item1,check.IsChecked==true);}
  Add(c,T("智能分流按 IPv4 地址段判断。断开和重连期间可能使用本机网络。",12));
  var appearance=Card(body,true);Add(appearance,T("外观",15,true));var modes=Add(appearance,new System.Windows.Controls.Primitives.UniformGrid{Columns=2});
  foreach(var dark in new[]{false,true})Click(modes,dark?"深色":"浅色",()=>{Save("Dark",dark);ApplyTheme(dark);Settings();},Pref("Dark",false)==dark);
+ B(c,"检查更新 · RC2",async()=>{Idle();await CheckUpdates(true);});
  var account=Card(body,true);Add(account,T("账户",15,true));Add(account,T(email==""?"已登录":email,13));
  B(account,"刷新套餐和设备",async()=>{Idle();await Load();Settings();}).IsEnabled=!active&&next==0;
  Click(account,"网页用户中心   ↗",()=>Open(Site+"/account"));
@@ -84,7 +85,7 @@ public partial class Shell {
  if(node.host!=p.host||node.publicKey!=p.publicKey||node.port!=p.port||retry&&revision!=p.revision)throw new Denied("授权或节点已变化，请刷新。");
  chosen=node;revision=p.revision;start=Tunnel.Stamp();Note("正在配置隧道…");
  var mode=Protocol;
- foreach(var candidate in mode==0?new[]{1,2,3}:new[]{mode}){
+ foreach(var candidate in Order.Try(mode,retry?usingProtocol:0)){
     if(candidate==1&&!Tunnel.Installed||candidate==2&&!(p.proxy?.vlessPort>0)||candidate==3&&!(p.proxy?.ssPort>0))continue;
     try{
         Note("正在验证 "+new[]{"","WireGuard","VLESS","Shadowsocks"}[candidate]);
@@ -129,7 +130,7 @@ public partial class Shell {
  if(usingProtocol==1)ok=await Task.Run(()=>Tunnel.Connected(chosen.publicKey,start));
  else {ok=ProxyEngine.Running;if(now-lastProbe>=20){lastProbe=now;ok=await ProxyEngine.Probe();}}
  if(!ok){if(ready||now-start>45)throw new Exception("线路没有有效握手");return;}
- if(!ready){ready=true;attempts=0;if(page=="首页"){Home();Note("");}else Note("已连接 · "+chosen.name);}
+ if(now-start>120)attempts=0; if(!ready){ready=true;attempts=0;if(page=="首页"){Home();Note("");}else Note("已连接 · "+chosen.name);}
  var bytes=usingProtocol==1?await Task.Run(Tunnel.Usage):ProxyEngine.Usage();
  if(bytes!=null){if(sample>0&&now>sample)rate.Text=Tunnel.Rate(bytes[0]-rx,bytes[1]-tx,now-sample);rx=bytes[0];tx=bytes[1];sample=now;}
  Update();

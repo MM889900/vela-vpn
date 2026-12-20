@@ -1,14 +1,14 @@
 #!/bin/bash
 set -eu
 umask 077
-d=$(mktemp -d)
-trap 'if [ -n "${pid:-}" ]; then kill "$pid" || :; fi; ip netns del rc2srv; ip netns del rc2cli; rm -rf "$d"' EXIT
+d=$(mktemp -d /etc/wireguard/lab.XXXXXXXX)
+trap 'if [ -n "${pid:-}" ]; then kill "$pid" || :; fi; ip netns del rc2srv; ip netns del rc2cli || :; rm -rf "$d"' EXIT
 for n in srv cli; do
  ip netns add rc2$n
  ip netns exec rc2$n ip link set lo up
  ip link add test$n type wireguard
- wg genkey > "$d/$n"
- wg set test$n private-key "$d/$n"
+ wg genkey > "$d/$n.key"
+ wg set test$n private-key "$d/$n.key"
 done
 wg set testsrv listen-port 41344 peer "$(wg show testcli public-key)" allowed-ips 10.88.1.2/32
 wg set testcli peer "$(wg show testsrv public-key)" allowed-ips 10.88.1.1/32 endpoint 127.0.0.1:41344

@@ -22,6 +22,7 @@ public static class ClientTests
     }
     public static void Main()
     {
+        Expect(string.Join(",",Order.Try(0,1))=="2,3,1" && string.Join(",",Order.Try(0,2))=="3,1,2" && Order.Try(1,1).Length==1);
         Expect(Renewal.Resolve(3,0)==RenewalState.BrowseOnly);
         Expect(Renewal.Resolve(0,0)==RenewalState.NoPlans);
         Expect(Renewal.Resolve(0,2)==RenewalState.NoPlans);

@@ -143,7 +143,7 @@ public class Login
 }
 public class ClientMeta
 {
-    public string platform = "WINDOWS", model = "Windows " + Environment.OSVersion.Version + " / " + System.Runtime.InteropServices.RuntimeInformation.OSArchitecture, clientVersion = "3.0.0-rc.1";
+    public string platform = "WINDOWS", model = "Windows " + Environment.OSVersion.Version + " / " + System.Runtime.InteropServices.RuntimeInformation.OSArchitecture, clientVersion = "3.0.0-rc.2";
 }
 public class DeviceInventory
 {

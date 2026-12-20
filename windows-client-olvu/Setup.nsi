@@ -4,8 +4,8 @@ Unicode true
 !ifndef BUILD
 !define BUILD "publish"
 !endif
-Name "OLVU RC1"
-OutFile "OLVU-Setup-RC1.exe"
+Name "OLVU RC2"
+OutFile "OLVU-Setup-RC2.exe"
 RequestExecutionLevel admin
 InstallDir "$PROGRAMFILES64\OlvuRC1"
 SetCompressor /SOLID zlib
@@ -30,6 +30,7 @@ MessageBox MB_YESNO "需要 WireGuard for Windows。是否从官方地址下载�
 Abort
 fetch:
 SetOutPath "$INSTDIR"
+Sleep 1500
 ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "& { $$ErrorActionPreference = $\'Stop$\'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $$f = Join-Path (Get-Location) $\'wireguard.msi$\'; Invoke-WebRequest -UseBasicParsing -Uri $\'https://download.wireguard.com/windows-client/wireguard-amd64-0.5.3.msi$\' -OutFile $$f; if ((Get-FileHash $$f).Hash -ne $\'76FCEC042C5989C5B816CD32EAED1E5B1C3B998A4B1C9ECA55F299E3314EF7E4$\' -or (Get-AuthenticodeSignature $$f).Status -ne $\'Valid$\') { exit 2 } }"' $0
 StrCmp $0 0 +2
 Goto failed
@@ -43,10 +44,12 @@ MessageBox MB_OK "组件下载、校验或安装未完成。请从 www.wireguard
 Abort
 ready:
 SetOutPath "$INSTDIR"
+Sleep 1500
 File /r "${BUILD}\*.*"
 WriteUninstaller "$INSTDIR\Uninstall.exe"
-CreateShortcut "$DESKTOP\OLVU RC1.lnk" "$INSTDIR\Vela.exe"
-WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1" "DisplayName" "OLVU RC1"
+Delete "$DESKTOP\OLVU RC1.lnk"
+CreateShortcut "$DESKTOP\OLVU RC2.lnk" "$INSTDIR\Vela.exe"
+WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1" "DisplayName" "OLVU RC2"
 WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 Section "Uninstall"
@@ -55,7 +58,7 @@ SetShellVarContext all
 MessageBox MB_OKCANCEL "请确认已断开并退出 OLVU。保留共享的 WireGuard 组件。" IDOK go
 Abort
 go:
-Delete "$DESKTOP\OLVU RC1.lnk"
+Delete "$DESKTOP\OLVU RC2.lnk"
 DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlvuRC1"
 
 !include "files.nsh"
