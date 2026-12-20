@@ -1,0 +1,19 @@
+name: Isolated transport lab
+on:
+  push:
+    paths: ['qa/**','.github/workflows/bench.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-linux
+          run-id: 50510570777
+          github-token: ${{ github.token }}
+      - run: chmod +x engines/out/olvu-* && python3 qa/bench.py engines/out proxy
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends wireguard-tools && sudo bash qa/wg.sh
