@@ -1,0 +1,40 @@
+name: Publish OLVU Android build 16
+on:
+  push:
+    branches: [feature/olvu-protocols-rc1]
+    paths: ['.github/workflows/publish-olvu-rc4.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50608200178
+          github-token: ${{ github.token }}
+          pattern: 'OLVU-*'
+          path: build
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: MM889900/vela-vpn
+        run: |
+          set -eu
+          ref=9496db8d5d0187396690412292f4d76afc6d6d89
+          test "$(gh api repos/$GH_REPO/actions/runs/50608200178 --jq '[.head_sha,.conclusion]|join(" ")')" = "$ref success"
+          cd build/OLVU-Android-RC4
+          test -s unsigned.apk
+          test -s apksigner.jar
+          export STOREPASS=$(openssl rand -hex 24)
+          keytool -genkeypair -keyalg RSA -keysize 2048 -validity 2 -alias qa -dname CN=QA -keystore "$RUNNER_TEMP/test.p12" -storetype PKCS12 -storepass:env STOREPASS
+          java -jar apksigner.jar sign --ks "$RUNNER_TEMP/test.p12" --ks-pass env:STOREPASS --out "$RUNNER_TEMP/test.apk" unsigned.apk
+          java -jar apksigner.jar verify --verbose "$RUNNER_TEMP/test.apk"
+          rm -f "$RUNNER_TEMP/test.p12" "$RUNNER_TEMP/test.apk"
+          unset STOREPASS
+          cd ../..
+          mkdir dist
+          (cd build/OLVU-Android-RC4 && unzip -tq unsigned.apk && zip -q ../../dist/OLVU-Android-16-unsigned.zip unsigned.apk)
+          (cd build/OLVU-RC-Source && zip -qr ../../dist/OLVU-RC4-Source.zip .)
+          (cd dist && sha256sum OLVU-* > SHA256SUMS.txt)
+          gh release create olvu-build-16 dist/* --target "$ref" --prerelease --title 'OLVU 3.0 RC4 · Android Build 16' --notes 'Android 专项测试版。收紧按钮图文间距，连接后显示蓝色细环。降低短时探测失败触发断线的概率，增加有限重试及本地中断记录。Android ZIP 为未签名发布输入，需使用原官网密钥签名，禁止直接安装。Windows 沿用 RC3。'
