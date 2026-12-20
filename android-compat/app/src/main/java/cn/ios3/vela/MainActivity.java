@@ -56,7 +56,14 @@ public final class MainActivity extends Activity implements Tunnel {
   LinearLayout routeCards;
   MobileShop shop;
   MobileSupport support;
-  View halo;
+  View halo;TextView diagnostic;
+  volatile boolean foreground;
+  void interruption(String reason){
+    String when=new java.text.SimpleDateFormat("MM-dd HH:mm:ss",Locale.ROOT).format(new Date());
+    String entry=when+(foreground?" · 前台":" · 后台")+" · "+reason;
+    getSharedPreferences("health",MODE_PRIVATE).edit().putString("last",entry).apply();
+    ui(()->{if(diagnostic!=null)diagnostic.setText(entry);});
+  }
   Button split,global,toggle,routeButton;
   String page="login";
   ScrollView rootView;
@@ -181,8 +188,11 @@ public final class MainActivity extends Activity implements Tunnel {
     if(signedIn&&(up||waitingRetry||busy)){moveTaskToBack(true);return;}
     super.onBackPressed();
   }
-  @Override protected void onResume(){super.onResume();if(shop!=null)shop.resume();}
-  @Override protected void onPause(){if(shop!=null)shop.pause();if(login!=null)login.hidePassword();super.onPause();}
+  @Override protected void onResume(){
+    super.onResume();foreground=true;if(shop!=null)shop.resume();
+    if(up&&!closed)io.execute(this::check);
+  }
+  @Override protected void onPause(){foreground=false;if(shop!=null)shop.pause();if(login!=null)login.hidePassword();super.onPause();}
   void webAccount(){
     try {startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://ios3.cn/account")));}
     catch(Exception ex){note("未找到浏览器，请访问 ios3.cn");}
@@ -453,7 +463,7 @@ public final class MainActivity extends Activity implements Tunnel {
       if(d==diameter)halo=v;v.setBackgroundTintList(null);
       rings.addView(v,new FrameLayout.LayoutParams(dp(d),dp(d),Gravity.CENTER));
     }
-    power.setText("");power.setPadding(0,0,0,0);power.setElevation(0);power.setStateListAnimator(null);
+    power.setText("");power.setTranslationZ(0);power.setPadding(0,0,0,0);power.setElevation(0);power.setStateListAnimator(null);
     LinearLayout stack=new LinearLayout(this);stack.setOrientation(1);stack.setGravity(Gravity.CENTER);
     stack.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     powerGlyph=new ImageView(this);powerGlyph.setImageResource(R.drawable.ic_power);
@@ -550,6 +560,8 @@ public final class MainActivity extends Activity implements Tunnel {
     CheckBox autoUpdate=add(settings,new CheckBox(this));
     autoUpdate.setText("启动时检查更新");autoUpdate.setChecked(options.getBoolean("updates",true));
     autoUpdate.setOnCheckedChangeListener((v,val)->options.edit().putBoolean("updates",val).apply());
+    LinearLayout log=card(settings);title(log,"最近一次连接中断",14).setTypeface(MEDIUM);
+    diagnostic=title(log,getSharedPreferences("health",MODE_PRIVATE).getString("last","暂无记录"),13);diagnostic.setTextColor(MUTED);
     center(settings,"OLVU 3.0 · RC4",12).setTextColor(MUTED);
     devicePage=add(box,new LinearLayout(this));devicePage.setOrientation(1);devicePage.setPadding(0,0,0,0);section(devicePage,"设备管理");
     secondary(button(devicePage,"刷新设备",this::openDevices));
@@ -1069,7 +1081,7 @@ public final class MainActivity extends Activity implements Tunnel {
         seen = Math.max(seen, stats.peer(k).latestHandshakeEpochMillis());
       boolean valid = seen > 0 && seen >= started - 2000 && now - seen < 180000;
       if(stats==null){
-        if(health.due(SystemClock.elapsedRealtime())){
+        if(health.due(SystemClock.elapsedRealtime())&&!LinkHealth.stale(SystemClock.elapsedRealtime(),verifiedTick)){
           boolean ok=OlvuVpn.probe();
           if(!OlvuVpn.alive())throw new Refused("系统 VPN 已停止");
           if(health.failed(ok,SystemClock.elapsedRealtime()))throw new Lost();
@@ -1098,12 +1110,14 @@ public final class MainActivity extends Activity implements Tunnel {
       if(e instanceof Lost||e instanceof Refused)ready=false;ui(this::render);
       if(e instanceof Lost){
         int failed=running;
+        interruption(failed==1?"握手已过期":"连续三次连通检测失败");
         try{stop();}catch(Exception cleanup){note("请先在系统内断开连接");return;}
         ui(()->retry(failed,token));
         return;
       }
       if (e instanceof Refused || LinkHealth.stale(SystemClock.elapsedRealtime(),verifiedTick) || System.currentTimeMillis()>=expires) {
         try {
+          interruption(e instanceof Refused?("系统 VPN 已停止".equals(e.getMessage())?"系统 VPN 已停止":"授权或设备状态变化"):"平台验证超时");
           stop();
           note(e instanceof Refused?"已断开："+e.getMessage():"已断开，请检查节点和授权");
         } catch (Exception ignored) {
@@ -1119,17 +1133,20 @@ public final class MainActivity extends Activity implements Tunnel {
 
   public void onStateChange(Tunnel.State s) {
     if(running>1)return;
+    if(up&&s==Tunnel.State.DOWN&&!intentional&&!closed)interruption("系统隧道已停止");
     up = s == Tunnel.State.UP;
     ready=false;ui(this::render);
   }
 
+  volatile boolean intentional;
   void stop() throws Exception {
     confirming=false;
     if(running>1){OlvuVpn.halt();up=false;ready=false;running=0;ui(this::render);return;}
-    if (up) backend.setState(this, Tunnel.State.DOWN, null);
+    if(up){intentional=true;try{backend.setState(this,Tunnel.State.DOWN,null);}finally{intentional=false;}}
   }
 
   protected void onDestroy() {
+    if(up)interruption("应用页面被关闭");
     cancelRetry();closed = true;
     if(shop!=null)shop.pause();
     io.execute(
