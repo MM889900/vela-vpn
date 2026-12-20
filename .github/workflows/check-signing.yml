@@ -1,0 +1,26 @@
+name: Test RC2 Android signing with disposable key
+on:
+  push:
+    paths: ['.github/workflows/check-signing.yml','qa/rc2/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          cd qa/rc2
+          set -eu
+          b=$(mktemp -d)
+          root=$PWD
+          cp web.sh "$b/script"
+          sed -n '/^win=/,/^dest=/p' web.sh > "$b/vars"
+          source "$b/vars"
+          sed -n '/^($/,/^echo "UNUSED"/p' web.sh | sed '/^cat > .*restore.sh/,$d' | sed "s|key=/var/lib/olvu-signing|key=$b/testkeys|" > "$b/test"
+          set -o pipefail
+          sudo env b="$b" root="$root" win="$win" apk="$apk" zip="$zip" manifest="$manifest" bash -euo pipefail "$b/test"
+          test -s "$b/olvu-update.json"
+          sudo rm -rf "$b/testkeys"
