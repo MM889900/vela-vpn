@@ -1,0 +1,31 @@
+name: Publish OLVU build 14
+on:
+  push:
+    branches: [feature/olvu-protocols-rc1]
+    paths: ['.github/workflows/publish-olvu-rc2.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50574913586
+          github-token: ${{ github.token }}
+          pattern: 'OLVU-*'
+          path: build
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: MM889900/vela-vpn
+        run: |
+          set -eu
+          ref=0f1f25be8d1473b6c9dfb436f947089ef88b0413
+          test "$(gh api repos/$GH_REPO/actions/runs/50574913586 --jq '[.head_sha,.conclusion]|join(" ")')" = "$ref success"
+          mkdir dist
+          cp build/OLVU-Windows-RC/OLVU-Setup-RC2.exe dist/OLVU-Windows-14.exe
+          (cd build/OLVU-Android-RC2 && unzip -tq unsigned.apk && zip -q ../../dist/OLVU-Android-14-unsigned.zip unsigned.apk)
+          (cd build/OLVU-RC-Source && zip -qr ../../dist/OLVU-RC2-Source.zip .)
+          (cd dist && sha256sum OLVU-* > SHA256SUMS.txt)
+          gh release create olvu-build-14 dist/* --target "$ref" --prerelease --title 'OLVU 3.0 RC2 · Build 14' --notes 'Windows x64 测试版，安装器尚未签名。Android ZIP 仅供站点管理员签名，不可直接安装。包含启动检查更新、手动更新、自动模式断线后优先尝试备用协议。需由站点单独部署版本清单。生产网络和真机升级待验证。'
