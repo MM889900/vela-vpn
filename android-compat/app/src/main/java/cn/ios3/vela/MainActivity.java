@@ -22,11 +22,15 @@ public final class MainActivity extends Activity implements Tunnel {
   final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER);
   GoBackend backend;
   volatile int protocol, running;
-  long probeAt;
+  final LinkHealth health=new LinkHealth();
+  volatile boolean waitingRetry,confirming;
+  volatile int epoch;
+  long verifiedTick;
+  TextView buttonTitle;
+  ImageView powerGlyph;
   final UpdateClient updater=new UpdateClient(this);
   static final class Lost extends Exception {}
-  int recoveries;
-  long windowStart;
+
 
   LinearLayout box, home;
   LoginView login;
@@ -53,7 +57,6 @@ public final class MainActivity extends Activity implements Tunnel {
   MobileShop shop;
   MobileSupport support;
   View halo;
-  android.graphics.drawable.Drawable powerIcon;
   Button split,global,toggle,routeButton;
   String page="login";
   ScrollView rootView;
@@ -175,6 +178,7 @@ public final class MainActivity extends Activity implements Tunnel {
   }
   public void onBackPressed(){
     if(signedIn&&!page.equals("home")){back();return;}
+    if(signedIn&&(up||waitingRetry||busy)){moveTaskToBack(true);return;}
     super.onBackPressed();
   }
   @Override protected void onResume(){super.onResume();if(shop!=null)shop.resume();}
@@ -187,7 +191,7 @@ public final class MainActivity extends Activity implements Tunnel {
     String model=(""+Build.MANUFACTURER+" "+Build.MODEL).replaceAll("[\\p{Cntrl}]","").trim();
     if(model.isEmpty())model="Android";
     if(model.length()>100)model=model.substring(0,100);
-    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-rc.3");
+    return new JSONObject().put("platform","ANDROID").put("model",model).put("clientVersion","3.0.0-rc.4");
   }
   JSONObject deviceInventory() throws Exception {
     if(account!=null&&account.optInt("deviceManagement")==1)return request("device/list",null);
@@ -286,7 +290,7 @@ public final class MainActivity extends Activity implements Tunnel {
       probes.execute(()->{
         if(gen!=generation||closed||up)return;
         int ms=Regions.ping(host);
-        ui(()->{if(gen!=generation||up)return;
+        ui(()->{if(gen!=generation||up||waitingRetry)return;
           delay.put(id,ms);if(automatic&&!busy)pickBest();
           if("routes".equals(page))drawRoutes();
         });
@@ -398,7 +402,7 @@ public final class MainActivity extends Activity implements Tunnel {
     if(nodes.getCount()==0){title(routeCards,"暂无可用线路，请刷新。",14).setTextColor(MUTED);return;}
     LinearLayout card=card(routeCards);
     Button choose=button(card,automatic?"自动选择最佳线路   ✓":"自动选择最佳线路",()->{
-      if(up||busy){note("请先断开再切换");return;}automatic=true;pickBest();screen("home");
+      if(up||busy||waitingRetry){note("请先断开或取消重连再切换");return;}automatic=true;pickBest();screen("home");
     });secondary(choose);
     for(int i=0;i<nodes.getCount();i++){
       final int index=i;String label=nodes.getItemAtPosition(i).toString();
@@ -408,13 +412,13 @@ public final class MainActivity extends Activity implements Tunnel {
       int ms=i<nodeIds.size()?delay.getOrDefault(nodeIds.get(i),-1):-1;
       boolean chosen=i==selected&&(!automatic||up);
       TextView flag=new TextView(this);flag.setText((ms<0?"—":ms+" ms")+(chosen?"   ✓":""));flag.setTextSize(13);flag.setTextColor(chosen?BLUE:MUTED);row.addView(flag);
-      row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->{if(busy||up){note("请先断开连接再切换线路");return;}automatic=false;nodes.setSelection(index);updateLine();screen("home");});
+      row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->{if(busy||up||waitingRetry){note("请先断开连接或取消重连再切换线路");return;}automatic=false;nodes.setSelection(index);updateLine();screen("home");});
       if(i<nodes.getCount()-1)divider(card);
     }
     palette(routeCards);
   }
   void mode(boolean choice){
-    if(up||busy){note("请先断开再切换");return;}
+    if(up||busy||waitingRetry){note("请先断开或取消重连再切换");return;}
     smart=choice;
     getSharedPreferences("device",MODE_PRIVATE).edit().putBoolean("smart",smart).apply();
     paintModes();
@@ -440,7 +444,7 @@ public final class MainActivity extends Activity implements Tunnel {
     home.removeView(power);home.setGravity(Gravity.CENTER_HORIZONTAL);
     home.setPadding(0,dp(12),0,0);
     // Retain the same tunnel controls, but organize the screen around one obvious action.
-    int diameter=Math.min(210,Math.max(174,getResources().getConfiguration().screenHeightDp/3));
+    int diameter=Math.min(188,Math.max(164,getResources().getConfiguration().screenHeightDp/3));
     FrameLayout rings=new FrameLayout(this);
     LinearLayout.LayoutParams ringLp=new LinearLayout.LayoutParams(dp(diameter),dp(diameter));
     ringLp.setMargins(0,dp(13),0,dp(5));home.addView(rings,ringLp);
@@ -449,9 +453,16 @@ public final class MainActivity extends Activity implements Tunnel {
       if(d==diameter)halo=v;v.setBackgroundTintList(null);
       rings.addView(v,new FrameLayout.LayoutParams(dp(d),dp(d),Gravity.CENTER));
     }
-    power.setTextSize(16);power.setTypeface(MEDIUM);power.setGravity(Gravity.CENTER);power.setPadding(0,dp(25),0,dp(21));
-    powerIcon=getDrawable(R.drawable.ic_power).mutate();
-    powerIcon.setBounds(0,0,dp(49),dp(49));power.setCompoundDrawables(null,powerIcon,null,null);power.setCompoundDrawablePadding(dp(10));
+    power.setText("");power.setPadding(0,0,0,0);power.setElevation(0);power.setStateListAnimator(null);
+    LinearLayout stack=new LinearLayout(this);stack.setOrientation(1);stack.setGravity(Gravity.CENTER);
+    stack.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    powerGlyph=new ImageView(this);powerGlyph.setImageResource(R.drawable.ic_power);
+    stack.addView(powerGlyph,new LinearLayout.LayoutParams(dp(46),dp(46)));
+    buttonTitle=new TextView(this);buttonTitle.setTypeface(MEDIUM);buttonTitle.setTextSize(16);
+    buttonTitle.setGravity(Gravity.CENTER);buttonTitle.setIncludeFontPadding(false);
+    LinearLayout.LayoutParams tl=new LinearLayout.LayoutParams(-2,-2);tl.topMargin=dp(11);
+    stack.addView(buttonTitle,tl);
+    rings.addView(stack,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
     connection=center(home,"未连接",14);connection.setTypeface(MEDIUM);connection.setPadding(0,dp(5),0,dp(3));
     LinearLayout modes=add(home,new LinearLayout(this));modes.setGravity(Gravity.CENTER);modes.setPadding(dp(3),dp(3),dp(3),dp(3));modes.setBackground(shape(0xffedf0f5,14));
     LinearLayout.LayoutParams modesLp=new LinearLayout.LayoutParams(dp(228),dp(48));modesLp.setMargins(0,dp(13),0,dp(17));modes.setLayoutParams(modesLp);
@@ -526,7 +537,7 @@ public final class MainActivity extends Activity implements Tunnel {
     Button selectProtocol=button(protocols,names[protocol],()->{});
     secondary(selectProtocol);
     selectProtocol.setOnClickListener(v->{
-      if(up||busy){note("切换协议前请先断开");return;}
+      if(up||busy||waitingRetry){note("切换协议前请先断开或取消重连");return;}
       new AlertDialog.Builder(this).setTitle("连接协议").setSingleChoiceItems(names,protocol,(dialog,index)->{
         protocol=index;options.edit().putInt("protocol",index).apply();selectProtocol.setText(names[index]);dialog.dismiss();
       }).show();
@@ -539,7 +550,7 @@ public final class MainActivity extends Activity implements Tunnel {
     CheckBox autoUpdate=add(settings,new CheckBox(this));
     autoUpdate.setText("启动时检查更新");autoUpdate.setChecked(options.getBoolean("updates",true));
     autoUpdate.setOnCheckedChangeListener((v,val)->options.edit().putBoolean("updates",val).apply());
-    center(settings,"OLVU 3.0 · RC3",12).setTextColor(MUTED);
+    center(settings,"OLVU 3.0 · RC4",12).setTextColor(MUTED);
     devicePage=add(box,new LinearLayout(this));devicePage.setOrientation(1);devicePage.setPadding(0,0,0,0);section(devicePage,"设备管理");
     secondary(button(devicePage,"刷新设备",this::openDevices));
     deviceCards=add(devicePage,new LinearLayout(this));deviceCards.setOrientation(1);deviceCards.setPadding(0,0,0,0);
@@ -591,21 +602,24 @@ public final class MainActivity extends Activity implements Tunnel {
   }
 
   void render() {
-    power.setText(up?"断开连接":busy?"请稍候":"一键连接");
-    android.graphics.drawable.GradientDrawable disk=new android.graphics.drawable.GradientDrawable();
-    disk.setShape(android.graphics.drawable.GradientDrawable.OVAL);disk.setColor(BLUE);disk.setStroke(dp(1),ready?BLUE:0xffc8d6fa);
-    power.setBackground(disk);power.setTextColor(WHITE);powerIcon.setTint(WHITE);
-    android.graphics.drawable.GradientDrawable outer=shape(themed(PALE),105);outer.setShape(android.graphics.drawable.GradientDrawable.OVAL);halo.setBackground(outer);
-
-    
+    String title=waitingRetry?"取消重连":busy?"请稍候":up?"断开连接":"一键连接";
+    buttonTitle.setText(title);power.setContentDescription(title);
+    int ink=up?(dark()?0xffa5bfff:0xff3759b5):WHITE;
+    int blue=dark()?0xff4566cb:0xff4766c6;
+    android.graphics.drawable.GradientDrawable disk=shape(up?(dark()?0xff1c2539:0xfff8faff):blue,100);
+    disk.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+    disk.setStroke(dp(2),up?(dark()?0xff87a5fa:0xff6986d9):blue);
+    power.setBackground(disk);buttonTitle.setTextColor(ink);powerGlyph.setColorFilter(ink);
+    android.graphics.drawable.GradientDrawable outer=shape(dark()?0xff222d46:0xffe8eefb,105);
+    outer.setShape(android.graphics.drawable.GradientDrawable.OVAL);halo.setBackground(outer);
     long sec=up?Math.max(0,(System.currentTimeMillis()-started)/1000):0;
     String duration=String.format(Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);
-    connection.setText(ready?"● 已连接    "+duration:up?"正在确认连接":busy?"正在处理":"未连接");
+    connection.setText(waitingRetry?"等待重连":confirming&&up?"正在复核网络":ready?"● 已连接    "+duration:up?"正在确认连接":busy?"正在处理":"未连接");
     connection.setTextColor(themed(ready?STATUS_GREEN:up||busy?BLUE:SECONDARY));
     split.setEnabled(!busy&&!up);global.setEnabled(!busy&&!up);updateLine();
     nodes.setEnabled(!busy && !up);
     refresh.setEnabled(!busy && !up);
-    power.setEnabled(signedIn && !busy && (up || nodes.getCount() > 0));
+    power.setEnabled(signedIn && !busy && (up || waitingRetry || nodes.getCount() > 0));
     logout.setEnabled(!busy);
     login.setBusy(busy&&!signedIn&&"login".equals(page));
     if(support!=null)support.setBusy(busy);
@@ -687,7 +701,9 @@ public final class MainActivity extends Activity implements Tunnel {
             home,
             "连接",
             () -> {
+              if(waitingRetry){cancelRetry();note("");render();return;}
               if (up) {
+                cancelRetry();
                 task(
                     () -> {
                       stop();
@@ -716,7 +732,7 @@ public final class MainActivity extends Activity implements Tunnel {
                       account = null;bindingKey="";device=0;
                       ui(
                           () -> {
-                            generation++;automatic=true;delay.clear();signedIn=false;shop.reset();support.reset();nodeIds.clear();nodes.setAdapter(null);plan.setText("尚未订阅");quota.setText("—");usageValue.setText("—");expiryValue.setText("—");memberDetails.setText("尚未登录");menuEmail.setText("我的账号");memberEmail.setText("我的账号");menuPlan.setText("");screen("login");
+                            cancelRetry();generation++;automatic=true;delay.clear();signedIn=false;shop.reset();support.reset();nodeIds.clear();nodes.setAdapter(null);plan.setText("尚未订阅");quota.setText("—");usageValue.setText("—");expiryValue.setText("—");memberDetails.setText("尚未登录");menuEmail.setText("我的账号");memberEmail.setText("我的账号");menuPlan.setText("");screen("login");
                             note("本机已退出");
                           });
                     }));
@@ -778,6 +794,7 @@ public final class MainActivity extends Activity implements Tunnel {
           retrying = false;
         }
       }
+      if (LinkHealth.temporary(status) && (path.equals("desktop")||path.equals("desktop/profile")||path.equals("auth/refresh")))throw new IOException("temporary");
       if (status != 200) throw new Refused(MobileDevicePolicy.safeError(path,status,readApiMessage(c)));
       try (InputStream in = c.getInputStream()) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -923,15 +940,30 @@ public final class MainActivity extends Activity implements Tunnel {
   }
 
   void connect() {connect(false);}
-  void connect(boolean allowNew) {recoveries=0;connect(allowNew,0);}
+  void cancelRetry(){epoch++;waitingRetry=false;confirming=false;}
+  void connect(boolean allowNew) {cancelRetry();health.reset();connect(allowNew,0);}
+  void retry(int failed,int token){
+    if(closed||up||!signedIn||token!=epoch)return;
+    long delay=health.retry(SystemClock.elapsedRealtime());
+    if(delay<0||VpnService.prepare(this)!=null){cancelRetry();render();note("连接已中断，请手动重连");return;}
+    waitingRetry=true;render();note("网络暂时不可用，"+delay/1000+" 秒后重试");
+    rootView.postDelayed(()->{
+      if(closed||token!=epoch||!waitingRetry)return;
+      waitingRetry=false;render();
+      if(busy||up||!signedIn||VpnService.prepare(this)!=null){note("自动重连已取消");return;}
+      connect(false,failed);
+    },delay);
+  }
   void connect(boolean allowNew,int failed) {
     if(automatic&&failed==0)pickBest();
     boolean splitMode=smart;int index = nodes.getSelectedItemPosition();
     if (index < 0 || index >= nodeIds.size()) {note("当前没有在线节点");return;}
     final String targetNode=nodeIds.get(index);
-    if(failed!=0&&!targetNode.equals(nodeId))return;
+    if(failed!=0&&!targetNode.equals(nodeId)){note("线路已切换，请重新连接");return;}
+    final int token=epoch;
     task(
         () -> {
+          try{
           nodeId=targetNode;
           JSONObject fresh = request("desktop", null);
           expires = java.time.Instant.parse(fresh.getString("until")).toEpochMilli();
@@ -985,7 +1017,7 @@ public final class MainActivity extends Activity implements Tunnel {
                   + port
                   + "\nAllowedIPs="+allowed(splitMode)+"\nPersistentKeepalive=25\n";
           Config cfg = Config.parse(new ByteArrayInputStream(text.getBytes(UTF_8)));
-          started = verified = System.currentTimeMillis();
+          started = verified = System.currentTimeMillis();verifiedTick=SystemClock.elapsedRealtime();confirming=false;
           JSONObject proxy=p.optJSONObject("proxy");
           for(int candidate:ProtocolOrder.candidates(protocol,failed)){
             if(closed)return;
@@ -1008,34 +1040,46 @@ public final class MainActivity extends Activity implements Tunnel {
               }
               note("正在验证连接…");
               OlvuVpn.launch(this,p,candidate,allowed(splitMode));
-              up=true;ready=true;verified=probeAt=System.currentTimeMillis();ui(this::render);note("");return;
+              up=true;ready=true;verified=System.currentTimeMillis();verifiedTick=SystemClock.elapsedRealtime();health.connected(verifiedTick);ui(this::render);note("");return;
             }catch(Exception failure){
               if(candidate==1){if(up)backend.setState(this,Tunnel.State.DOWN,null);}
               else OlvuVpn.halt();
               up=false;ready=false;
             }
           }
+          if(failed!=0)throw new IOException("connect");
           throw new Refused("所选协议不可用或无法验证连接，请检查节点设置");
+          }catch(IOException e){
+            if(failed==0||up)throw e;
+            ui(()->retry(failed,token));
+          }
         });
   }
 
   void check() {
     if (!up || closed) return;
+    final int token=epoch;
     long now = System.currentTimeMillis();
     try {
       if (now >= expires) throw new Refused("套餐到期");
+      if(running>1&&!OlvuVpn.alive())throw new Refused("系统 VPN 已停止");
       Statistics stats = running==1?backend.getStatistics(this):null;
       long seen = 0;
       if(stats!=null)for (com.wireguard.crypto.Key k : stats.peers())
         seen = Math.max(seen, stats.peer(k).latestHandshakeEpochMillis());
       boolean valid = seen > 0 && seen >= started - 2000 && now - seen < 180000;
       if(stats==null){
-        if(now-probeAt>=20000){if(!OlvuVpn.probe())throw new Lost();probeAt=now;}
+        if(health.due(SystemClock.elapsedRealtime())){
+          boolean ok=OlvuVpn.probe();
+          if(!OlvuVpn.alive())throw new Refused("系统 VPN 已停止");
+          if(health.failed(ok,SystemClock.elapsedRealtime()))throw new Lost();
+          confirming=health.suspect();
+        }
         valid=true;
       }
       ready=valid;ui(this::render);
       if (!valid && now - started > 60000) throw new Lost();
-      if (now - verified > 15000) {
+      if (SystemClock.elapsedRealtime()-verifiedTick > 15000) {
         JSONObject a = request("desktop", null);
         expires = java.time.Instant.parse(a.getString("until")).toEpochMilli();
         JSONObject d = find(a.getJSONArray("devices"), "id", String.valueOf(device)),
@@ -1045,22 +1089,20 @@ public final class MainActivity extends Activity implements Tunnel {
             || !revision.equals(d.getString("revision"))
             || n == null
             || !serverKey.equals(n.getString("publicKey"))) throw new Refused("设备或节点已变更");
-        verified = now;ui(()->showQuota(a));
+        verified = System.currentTimeMillis();verifiedTick=SystemClock.elapsedRealtime();
+        ui(()->{showQuota(a);if("网络异常，正在复核".contentEquals(message.getText()))note("");});
       }
       if(stats==null)return;
       ui(()->{render();if(ready&&"home".equals(page)&&"隧道启动，等待握手…".contentEquals(message.getText()))note("");});
     } catch (Exception e) {
-      ready=false;ui(this::render);
+      if(e instanceof Lost||e instanceof Refused)ready=false;ui(this::render);
       if(e instanceof Lost){
         int failed=running;
         try{stop();}catch(Exception cleanup){note("请先在系统内断开连接");return;}
-        if(now-windowStart>300000){windowStart=now;recoveries=0;}
-        if(protocol==0 && !closed && ++recoveries<=3){
-          ui(()->{if(!busy&&!up&&signedIn&&protocol==0){note("线路中断，正在尝试其他协议");connect(false,failed);}});
-        }else note("线路中断，请手动重连");
+        ui(()->retry(failed,token));
         return;
       }
-      if (e instanceof Refused || now - verified > 65000) {
+      if (e instanceof Refused || LinkHealth.stale(SystemClock.elapsedRealtime(),verifiedTick) || System.currentTimeMillis()>=expires) {
         try {
           stop();
           note(e instanceof Refused?"已断开："+e.getMessage():"已断开，请检查节点和授权");
@@ -1082,12 +1124,13 @@ public final class MainActivity extends Activity implements Tunnel {
   }
 
   void stop() throws Exception {
+    confirming=false;
     if(running>1){OlvuVpn.halt();up=false;ready=false;running=0;ui(this::render);return;}
     if (up) backend.setState(this, Tunnel.State.DOWN, null);
   }
 
   protected void onDestroy() {
-    closed = true;
+    cancelRetry();closed = true;
     if(shop!=null)shop.pause();
     io.execute(
         () -> {

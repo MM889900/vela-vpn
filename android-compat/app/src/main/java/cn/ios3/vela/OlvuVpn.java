@@ -46,7 +46,7 @@ public final class OlvuVpn extends VpnService {
         try{
             ctx.startForegroundService(new Intent(ctx,OlvuVpn.class));
             f.get(8,TimeUnit.SECONDS).begin(profile,mode,routes);
-            if(!probe())throw new IOException("probe");
+            if(!probe()&&!probe())throw new IOException("probe");
         }catch(Exception e){halt();throw e;}finally{waiting=null;}
     }
     // Split only the prefix containing the gateway to avoid routing the outer socket into itself.
@@ -93,6 +93,7 @@ public final class OlvuVpn extends VpnService {
             started=true;
         }
     }
+    static boolean alive(){return instance!=null;}
     static boolean probe(){
         if(instance==null)return false;
         try(Socket tcp=new Socket()){

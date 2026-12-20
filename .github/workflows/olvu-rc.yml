@@ -133,6 +133,8 @@ jobs:
       - name: Verify reinstall, device selection, quota and safe errors
         run: |
           mkdir -p /tmp/olvu-policy
+          javac -d /tmp/olvu-policy app/src/main/java/cn/ios3/vela/LinkHealth.java tests/LinkHealthTest.java
+          java -ea -cp /tmp/olvu-policy cn.ios3.vela.LinkHealthTest
           javac -encoding UTF-8 -d /tmp/olvu-policy app/src/main/java/cn/ios3/vela/MobileDevicePolicy.java tests/MobileDevicePolicyTest.java
           java -cp /tmp/olvu-policy cn.ios3.vela.MobileDevicePolicyTest
       - name: Test native renewal prices, channels, eligibility and checkout URL validation
@@ -155,21 +157,21 @@ jobs:
           cp "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" qa/apksigner.jar
           javac -d /tmp/olvu-policy app/src/main/java/cn/ios3/vela/ProtocolOrder.java tests/ProtocolOrderTest.java
           java -cp /tmp/olvu-policy cn.ios3.vela.ProtocolOrderTest
-          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-RC3.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-RC3.apk | tee qa/metadata.txt
-          grep -F "versionName='3.0.0-rc.3'" qa/metadata.txt
+          cp app/build/outputs/apk/debug/app-debug.apk qa/OLVU-Android-RC4.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging qa/OLVU-Android-RC4.apk | tee qa/metadata.txt
+          grep -F "versionName='3.0.0-rc.4'" qa/metadata.txt
           grep -F "sdkVersion:'26'" qa/metadata.txt
           grep -F "name='cn.ios3.vela.compat'" qa/metadata.txt
           grep -F "OLVU" qa/metadata.txt
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-RC3.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs qa/OLVU-Android-RC4.apk
           for abi in arm64-v8a armeabi-v7a x86_64; do
-            unzip -Z1 qa/OLVU-Android-RC3.apk | grep -Fx "lib/$abi/libolvu.so"
+            unzip -Z1 qa/OLVU-Android-RC4.apk | grep -Fx "lib/$abi/libolvu.so"
           done
-          unzip -t qa/OLVU-Android-RC3.apk
-          (cd qa && sha256sum OLVU-Android-RC3.apk > SHA256SUMS.txt)
+          unzip -t qa/OLVU-Android-RC4.apk
+          (cd qa && sha256sum OLVU-Android-RC4.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: OLVU-Android-RC3
+          name: OLVU-Android-RC4
           path: android-compat/qa
           retention-days: 14
   source:

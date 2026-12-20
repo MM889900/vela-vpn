@@ -7,9 +7,9 @@ android {
    applicationId 'cn.ios3.vela.compat'
    minSdk 26
    targetSdk 35
-   versionCode 15
+   versionCode 16
    ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
-   versionName '3.0.0-rc.3'
+   versionName '3.0.0-rc.4'
  }
  compileOptions {
    coreLibraryDesugaringEnabled true

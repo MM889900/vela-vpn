@@ -37,11 +37,11 @@ final class UpdateClient {
     ByteArrayOutputStream out=new ByteArrayOutputStream();
     fetch("olvu-update.json",out,16384);
     JSONObject j=new JSONObject(out.toString("UTF-8"));
-    int build=j.getInt("build");
-    String hash=j.getString("android");
+    int build=Math.max(j.getInt("build"),j.optInt("androidBuild",0));
+    String hash=build>j.getInt("build")?j.getString("androidHash"):j.getString("android");
     if(build<=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionCode){if(manual)say("当前已是最新版本");return;}
     a.ui(()->{
-     if(a.up||a.busy||a.isFinishing()||!a.hasWindowFocus()){if(manual)say("请断开连接后再更新");return;}
+     if(a.up||a.waitingRetry||a.busy||a.isFinishing()||!a.hasWindowFocus()){if(manual)say("请断开连接后再更新");return;}
      new AlertDialog.Builder(a).setTitle("发现 OLVU 更新").setMessage("下载版本 "+build+" 并打开系统安装器？").setNegativeButton("稍后",null)
       .setPositiveButton("更新",(d,w)->install(build,hash)).show();
     });
@@ -72,7 +72,7 @@ final class UpdateClient {
     PackageInfo next=pm.getPackageArchiveInfo(f.getPath(),PackageManager.GET_SIGNATURES);
     if(next==null||!me.packageName.equals(next.packageName)||next.versionCode!=version||version<=me.versionCode||me.signatures==null||me.signatures.length==0||!Arrays.equals(me.signatures,next.signatures))throw new IOException();
     a.ui(()->{
-     if(a.up||a.busy){say("请断开连接后再更新");return;}
+     if(a.up||a.waitingRetry||a.busy){say("请断开连接后再更新");return;}
      try{a.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(a,a.getPackageName()+".update",f),"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
      catch(Exception e){say("无法打开系统安装器");}
     });
