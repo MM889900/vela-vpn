@@ -55,7 +55,7 @@ function submit() {
 <template>
   <main class="auth wrap">
     <form class="box" @submit.prevent="submit">
-      <p class="kicker">VELA / ACCOUNT</p>
+      <p class="kicker">OLVU / ACCOUNT</p>
       <h2>{{ labels[mode][p.en ? 1 : 0] }}</h2>
       <p class="quiet" v-if="notice">{{ notice }}</p>
       <label v-if="!['reset', 'verify'].includes(mode)"

@@ -46,6 +46,37 @@ const pct = computed(() =>
     ? Math.min(100, (Number(a.value.used) / Number(a.value.quota)) * 100)
     : 0,
 );
+let polling: ReturnType<typeof setInterval> | undefined;
+onUnmounted(() => clearInterval(polling));
+function pollReturn() {
+  let attempts = 0,
+    working = false;
+  polling = setInterval(async () => {
+    if (
+      tab.value !== 3 ||
+      page.value !== 1 ||
+      ++attempts > 18 ||
+      !d.value?.sales?.some((o: any) => o.state === "PENDING")
+    ) {
+      clearInterval(polling);
+      return;
+    }
+    if (working || p.busy || document.hidden) return;
+    working = true;
+    try {
+      const result = await p.api("user?page=1");
+      if (tab.value === 3 && page.value === 1) {
+        p.data = result;
+        if (order.value)
+          order.value = result.sales.find((o: any) => o.id === order.value.id);
+      }
+    } catch {
+      clearInterval(polling);
+    } finally {
+      working = false;
+    }
+  }, 5000);
+}
 async function load() {
   p.data = await p.api("user?page=" + page.value);
 }
@@ -59,6 +90,7 @@ function go(i: number, n = 1) {
 onMounted(() =>
   p.init(async () => {
     await load();
+    if (route.query.tab === "orders") pollReturn();
     const item = d.value.plans.find((x: any) => x.id === route.query.plan);
     if (item)
       choose(
@@ -73,7 +105,7 @@ function choose(item: any, m: number) {
   tab.value = 1;
   plan.value = item;
   months.value = m;
-  channel.value = d.value.channels[0] || "";
+  channel.value = d.value.methods[0]?.id || d.value.channels[0] || "";
   nextTick(() =>
     document
       .getElementById("checkout")
@@ -87,17 +119,40 @@ async function show(o: any) {
   if (o.channel === "USDT" && o.payUrl)
     qr.value = await QRCode.toDataURL(o.payUrl, { width: 208, margin: 2 });
 }
+const method = computed(() =>
+  d.value?.methods?.find((m: any) => m.id === channel.value),
+);
+const basePrice = computed(() =>
+  months.value === 1
+    ? plan.value?.monthly
+    : months.value === 3
+      ? plan.value?.quarterly
+      : plan.value?.yearly,
+);
+const fee = computed(() =>
+  method.value
+    ? Math.round((basePrice.value * method.value.bps) / 10000) +
+      method.value.fixedFen
+    : 0,
+);
 function buy() {
   p.run(async () => {
     const item = await p.api("order", {
       requestId: crypto.randomUUID(),
       planId: plan.value.id,
       months: months.value,
-      channel: channel.value,
+      channel: method.value
+        ? method.value.kind === "alipay"
+          ? "ALIPAY"
+          : "WECHAT"
+        : channel.value,
+      epayId: method.value?.id,
     });
     page.value = 1;
     await load();
     await show(item);
+    if (item.epayId && item.payUrl && item.state === "PENDING")
+      window.location.assign(item.payUrl);
   });
 }
 async function toggleQr(item: any) {
@@ -162,7 +217,7 @@ function submit() {
 <template>
   <main class="wrap dashboard" v-if="d">
     <aside>
-      <p class="kicker">MY VELA</p>
+      <p class="kicker">MY OLVU</p>
       <button
         v-for="(v, i) in tabs"
         :key="i"
@@ -182,7 +237,7 @@ function submit() {
         <div class="connect-panel">
           <div class="power-mark" aria-hidden="true">⏻</div>
           <div class="flex-1">
-            <p class="kicker">VELA　/　WINDOWS</p>
+            <p class="kicker">OLVU　/　WINDOWS</p>
             <h3>{{ p.t("在电脑上连接", "Connect on Windows") }}</h3>
             <p class="quiet">
               {{
@@ -200,6 +255,28 @@ function submit() {
             {{ p.t("设备开关", "Device access") }}
           </button>
         </div>
+        <article class="box">
+          <h3>{{ p.t("新手三步", "Getting started") }}</h3>
+          <ol class="list-decimal pl-6 space-y-2">
+            <li>{{ p.t("选择套餐并完成付款", "Choose a plan and pay") }}</li>
+            <li>
+              {{
+                p.t(
+                  "在设备管理添加 Windows、Android 或 iPhone 设备",
+                  "Add your Windows, Android or iPhone device",
+                )
+              }}
+            </li>
+            <li>
+              {{
+                p.t(
+                  "下载客户端，或用 Clash Mi / Karing / Hiddify 一键导入订阅",
+                  "Download the client, or import with Clash Mi, Karing or Hiddify",
+                )
+              }}
+            </li>
+          </ol>
+        </article>
         <article class="box feature">
           <small>MEMBERSHIP</small>
           <h2 class="mt-2">
@@ -271,6 +348,9 @@ function submit() {
           <label v-if="channel"
             >{{ p.t("支付方式", "Payment")
             }}<select v-model="channel">
+              <option v-for="m in d.methods" :key="m.id" :value="m.id">
+                {{ m.label }}
+              </option>
               <option v-for="ch in d.channels" :key="ch" :value="ch">
                 {{ status(ch) }}
               </option>
@@ -278,6 +358,9 @@ function submit() {
           >
           <p class="quiet" v-else>
             {{ p.t("支付尚未开启，请联系客服", "Payments are not available.") }}
+          </p>
+          <p v-if="method">
+            手续费 {{ money(fee) }} · 应付 <b>{{ money(basePrice + fee) }}</b>
           </p>
           <button class="btn mt-4" :disabled="!channel || p.busy" @click="buy">
             {{ p.t("确认下单", "Place order") }}

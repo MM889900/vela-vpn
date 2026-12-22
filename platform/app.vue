@@ -5,8 +5,8 @@ const p = usePortal(),
 const { data: c } = await useFetch<any>("/api/public", {
   default: () => ({ settings: {}, plans: [], nodes: [], channels: [] }),
 });
-const brand = computed(() => c.value?.settings?.brand || "帆行 Vela");
-useHead({ title: brand });
+const brand = computed(() => c.value?.settings?.brand || "OLVU");
+useHead({title:brand,link:[{rel:"icon",type:"image/svg+xml",href:"/olvu-mark.svg"}]});
 </script>
 <template>
   <div>
@@ -18,11 +18,7 @@ useHead({ title: brand });
             :src="c.settings.logo"
             alt=""
             class="h-9 w-9 object-contain"
-          /><svg v-else width="34" height="34" viewBox="0 0 36 36" fill="none">
-            <rect width="36" height="36" rx="11" fill="#08765d" />
-            <path d="M6 12L17 29 30 6 17 19Z" fill="#ceff92" />
-            <path d="M6 12L17 19 24 6Z" fill="white" /></svg
-          >{{ brand }}</NuxtLink
+          /><img v-else src="/olvu-mark.svg" alt="" width="32" height="32" />{{ brand }}</NuxtLink
         >
         <div v-if="route.path === '/'" class="hidden md:flex gap-9 text-sm">
           <a href="#network">{{ p.t("节点网络", "Network") }}</a

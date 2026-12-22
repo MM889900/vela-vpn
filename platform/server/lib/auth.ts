@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { getCookie, setCookie, deleteCookie, type H3Event } from "h3";
 import type { Member, Purpose } from "@prisma/client";
 import { z } from "zod";
-import nodemailer from "nodemailer";
+import { sendMessage } from "./operations";
 import {
   db,
   tx,
@@ -15,7 +15,6 @@ import {
   derive,
   later,
   now,
-  required,
   audit,
   lockMember,
   limit,
@@ -111,14 +110,11 @@ async function send(m: Member, purpose: Purpose) {
     return;
   }
   const subject = purpose === "VERIFY" ? "验证你的邮箱" : "重置密码";
-  await nodemailer
-    .createTransport(required("SMTP_URL"))
-    .sendMail({
-      from: required("MAIL_FROM"),
-      to: m.email,
-      subject,
-      text: subject + "，链接 30 分钟有效。若非本人操作请忽略。\n" + link,
-    });
+  await sendMessage(
+    m.email,
+    subject,
+    subject + "，链接 30 分钟有效。若非本人操作请忽略。\n" + link,
+  );
 }
 export async function auth(e: H3Event, action: string, input: unknown) {
   const generic = {

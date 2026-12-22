@@ -1,3 +1,4 @@
+import { epayInvoice, verifyEpay } from "./epay";
 import { createHmac } from "node:crypto";
 import { getHeader, type H3Event } from "h3";
 import { Prisma, type Member, type Sale } from "@prisma/client";
@@ -22,6 +23,7 @@ const order = z.object({
   planId: id,
   months: z.union([z.literal(1), z.literal(3), z.literal(12)]),
   channel,
+  epayId: id.optional(),
   requestId: z.string().uuid(),
 });
 export function providerReady(k: string) {
@@ -33,12 +35,13 @@ export async function purchase(m: Member, input: unknown) {
   const p = order.parse(input),
     cfg = await settings();
   if (
-    !(p.channel === "USDT"
+    !p.epayId &&
+    (!(p.channel === "USDT"
       ? cfg.usdt
       : p.channel === "WECHAT"
         ? cfg.wechat
         : cfg.alipay) ||
-    !providerReady(p.channel)
+      !providerReady(p.channel))
   )
     fail("此渠道未启用");
   const sale = await tx(async (t) => {
@@ -50,7 +53,8 @@ export async function purchase(m: Member, input: unknown) {
       if (
         old.planId !== p.planId ||
         old.months !== p.months ||
-        old.channel !== p.channel
+        old.channel !== p.channel ||
+        old.epayId !== (p.epayId ?? null)
       )
         fail("请求编号已被使用", 409);
       return { record: old, fresh: false };
@@ -68,17 +72,32 @@ export async function purchase(m: Member, input: unknown) {
         active.title !== plan.title)
     )
       fail("有效期内仅支持续订相同权益，请到期后切换");
-    const totalFen =
+    const baseFen =
       p.months === 1
         ? plan.monthly
         : p.months === 3
           ? plan.quarterly
           : plan.yearly;
+    const ep = p.epayId
+      ? await t.epay.findFirst({
+          where: { id: p.epayId, live: true, archived: false },
+        })
+      : null;
+    if (
+      p.epayId &&
+      (!ep || p.channel !== (ep.kind === "wxpay" ? "WECHAT" : "ALIPAY"))
+    )
+      fail("支付方式已更新，请刷新页面");
+    const feeFen = ep
+      ? Math.round((baseFen * ep.bps) / 10000) + ep.fixedFen
+      : 0;
+    const totalFen = baseFen + feeFen;
     const record = await t.sale.create({
       data: {
         ...p,
         memberId: m.id,
         totalFen,
+        feeFen,
         title: plan.title,
         tier: plan.tier,
         slots: plan.slots,
@@ -90,6 +109,13 @@ export async function purchase(m: Member, input: unknown) {
         deadline: later(3600),
       },
     });
+    if (ep) {
+      const result = await t.sale.update({
+        where: { id: record.id },
+        data: epayInvoice(record, ep),
+      });
+      return { record: result, fresh: false };
+    }
     return { record, fresh: true };
   });
   if (!sale.fresh) return sale.record;
@@ -192,6 +218,17 @@ function signedStripe(e: H3Event, raw: string) {
   return JSON.parse(raw);
 }
 export async function callback(e: H3Event, kind: string, raw: string) {
+  if (kind === "epay") {
+    const v = await verifyEpay(raw);
+    await settle(
+      v.saleId,
+      v.remote,
+      v.trade,
+      v.trade,
+      (s) => s.totalFen === v.fen && s.epayId === v.epayId,
+    );
+    return "success";
+  }
   if (kind === "now") {
     const r = JSON.parse(raw);
     const sig = createHmac("sha512", required("NOW_IPN_SECRET"))
@@ -316,7 +353,7 @@ async function settle(
       create: { memberId: s.memberId, ...data },
       update: data,
     });
-    const fen = Math.floor((s.totalFen * s.rateBps) / 10000);
+    const fen = Math.floor(((s.totalFen - s.feeFen) * s.rateBps) / 10000);
     if (
       fen &&
       s.sponsorId &&

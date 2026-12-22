@@ -1,3 +1,4 @@
+import {policy} from "./protocols";
 import { z } from "zod";
 import { getHeader, type H3Event } from "h3";
 import {
@@ -13,7 +14,7 @@ import {
   type Tx,
 } from "./core";
 
-// Only these three public files are bundled. No host configuration or secrets.
+// Only these fixed public installer files are bundled. No host configuration or secrets.
 export async function installer() {
   const assets = useStorage("assets:gateway");
   const lines = [
@@ -21,12 +22,13 @@ export async function installer() {
     "set -euo pipefail",
     'cd -- "$(dirname -- "$0")"',
   ];
-  for (const name of ["setup.sh", "agent.py", "enroll.py"]) {
+  for (const name of ["setup.sh", "agent.py", "enroll.py","managed.sh","enable-proxy.sh","multiprotocol.py"]) {
     const raw = await assets.getItemRaw<Buffer>(name);
     if (!raw?.length) fail("安装包缺少 " + name, 503);
     const encoded = Buffer.from(raw).toString("base64");
     lines.push("printf '%s' '" + encoded + "' | base64 -d > " + name);
   }
+  lines.push('if [[ "${1:-}" == --upgrade || $# -eq 5 ]]; then exec bash managed.sh "$@"; fi');
   lines.push('exec bash setup.sh --auto "$@"');
   return lines.join("\n") + "\n";
 }
@@ -58,12 +60,17 @@ export async function issue(t: Tx, body: unknown, id?: string) {
         await t.gatewayInvite.findUniqueOrThrow({ where: { id } }),
       )
     : destination.parse(body);
+  const saved=id?(await t.gatewayInvite.findUniqueOrThrow({where:{id}})).protocolPolicy:null;
+  const config=id?(saved?policy.parse(JSON.parse(saved)):null):z.object({config:policy.optional()}).parse(body).config;
   const { host, port } = data;
+  if(config && config.wgPort!==port) fail("WireGuard 端口不一致");
+  const tls=new URL(origin).hostname;
+  if(config && !/^[a-zA-Z0-9.-]+$/.test(tls)) fail("请使用 HTTPS 域名");
   if (await t.gateway.findUnique({ where: { host_port: { host, port } } }))
     fail("这个地址和端口已注册，请检查节点列表", 409);
   const code = token(),
     expiresAt = later(900);
-  const values = { codeHash: hash(code), expiresAt };
+  const values = { protocolPolicy:config?JSON.stringify(config):null,codeHash: hash(code), expiresAt };
   if (!id)
     await t.gatewayInvite.deleteMany({
       where: { host, port, expiresAt: { lte: now() } },
@@ -87,7 +94,7 @@ export async function issue(t: Tx, body: unknown, id?: string) {
       '\' | bash "$d/install" ' +
       origin +
       " " +
-      port +
+      port + (config?" "+tls+" "+config.vlessPort+" "+config.ssPort:"") +
       " )",
   ].join("; ");
   return { id: invite.id, command, expiresAt, name: data.name, port };
@@ -126,7 +133,7 @@ export async function enroll(e: H3Event, body: unknown, check: boolean) {
     if (taken.count !== 1) return denied();
     const { host, tier, name } = pending;
     const g = await t.gateway.create({
-      data: { ...data, host, tier, name, live: true },
+      data: { ...data, host, tier, name, live: true,protocolPolicy:pending.protocolPolicy?JSON.stringify({...policy.parse(JSON.parse(pending.protocolPolicy)),revision:token()}):null },
     });
     await audit(t, null, "node-enrolled", g.id);
     return { id: g.id, port: g.port, publicKey: g.publicKey };

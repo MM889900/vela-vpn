@@ -1,3 +1,4 @@
+import {runtime,aggregate} from "./protocols";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { getHeader, getQuery, setHeader, type H3Event } from "h3";
 import { z } from "zod";
@@ -106,10 +107,10 @@ export async function subscription(e: H3Event, secret: string) {
   });
   if (!d || d.paused || d.access.member.banned || !accessible(d.access))
     fail("订阅已失效或用量已达上限", 403);
-  const nodes = await db.gateway.findMany({
+  const nodes = (await db.gateway.findMany({
     where: { ...online(), tier: { lte: d.access.tier } },
     orderBy: { name: "asc" },
-  });
+  })).filter(n=> !n.protocolReport || (JSON.parse(n.protocolReport).config.wg && JSON.parse(n.protocolReport).wgReady));
   if (!nodes.length) fail("暂无可用节点", 503);
   const q = getQuery(e),
     ip = address(d.id),
@@ -124,11 +125,7 @@ export async function subscription(e: H3Event, secret: string) {
       "; expire=" +
       Math.floor(+d.access.until / 1000),
   );
-  setHeader(
-    e,
-    "profile-title",
-    "base64:" + Buffer.from("OLVU").toString("base64"),
-  );
+  setHeader(e, "profile-title", "base64:" + Buffer.from("OLVU").toString("base64"));
   setHeader(e, "profile-update-interval", "12");
   setHeader(e, "isp-name", "OLVU");
   setHeader(e, "isp-url", "https://ios3.cn/account");
@@ -209,7 +206,28 @@ PersistentKeepalive = 25
     rules: ["MATCH,Vela"],
   });
 }
+const percentage = z.number().min(0).max(100).optional();
+const transports = z.object({
+  vlessPort: z.number().int().min(0).max(65535),
+  ssPort: z.number().int().min(0).max(65535),
+  serverName: z.string().regex(/^[a-zA-Z0-9.-]{1,190}$/),
+  realityKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  shortId: z.string().regex(/^[0-9a-f]{16}$/),
+});
+function proxyKeys(g: Gateway,d: Device){
+  const scope = g.id + ":" + d.nonce;
+  const h = derive("olvu-vless:" + scope).toString("hex");
+  return { uuid: [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-"),
+    password: derive("olvu-ss:"+scope).toString("base64") };
+}
+const serverPassword = (g:Gateway)=>derive("olvu-ss-server:"+g.id).toString("base64");
 const report = z.object({
+  managed: runtime.optional(),
+  transport: transports.optional(),
+  memoryPct: percentage,
+  diskPct: percentage,
+  cpuPct: percentage,
+  agentVersion: z.string().max(32).optional(),
   load1: z.number().min(0).max(1000000).optional(),
   cores: z.number().int().min(1).max(65536).optional(),
   batch: z.string().uuid(),
@@ -230,10 +248,27 @@ export async function sync(e: H3Event, body: unknown) {
     where: { secretHash: hash(bearer.slice(7)) },
   });
   if (!g) fail("节点密钥不正确", 401);
-  const { batch, samples, load1, cores } = report.parse(body);
+  const {
+    managed,
+    transport,
+    batch,
+    samples,
+    load1,
+    cores,
+    memoryPct,
+    diskPct,
+    cpuPct,
+    agentVersion,
+  } = report.parse(body);
+  if (new Set(samples.map((x) => x.key)).size !== samples.length)
+    fail("重复设备记录");
   // 批号和用量同一事务落库，断线后重传不会重复扣流量。
   await tx(async (t) => {
     await t.$queryRaw`SELECT id FROM Gateway WHERE id=${g.id} FOR UPDATE`;
+    const gateway = await t.gateway.findUniqueOrThrow({ where: { id: g.id } });
+    if (gateway.secretHash !== g.secretHash) fail("节点凭证已失效", 401);
+    let total = BigInt(0),
+      activePeers = 0;
     if (
       !(await t.report.findUnique({
         where: { gatewayId_batch: { gatewayId: g.id, batch } },
@@ -242,12 +277,17 @@ export async function sync(e: H3Event, body: unknown) {
       if (samples.length) {
         const data = new Map(samples.map((x) => [x.key, x]));
         const list = await t.device.findMany({
-          where: { publicKey: { in: [...data.keys()] } },
+          where: {
+            publicKey: { in: [...data.keys()] },
+            access: { tier: { gte: gateway.tier } },
+          },
           orderBy: { memberId: "asc" },
         });
         for (const d of list) {
           const s = data.get(d.publicKey);
           if (!s) continue;
+          total += BigInt(s.bytes);
+          if (s.online && !d.paused && gateway.live) activePeers++;
           if (s.bytes !== "0")
             await t.access.update({
               where: { memberId: d.memberId },
@@ -260,19 +300,40 @@ export async function sync(e: H3Event, body: unknown) {
             });
         }
       }
+      await t.gateway.update({
+        where: { id: g.id },
+        data: { ...(managed ? {protocolTotals:aggregate(gateway.protocolTotals,managed)}:{}),activePeers, totalBytes: { increment: total } },
+      });
       await t.report.create({ data: { gatewayId: g.id, batch } });
     }
     await t.gateway.update({
       where: { id: g.id },
-      data: { seen: now(), load1: load1 ?? null, cores: cores ?? null },
+      data: {
+        protocolReport: managed && transport ? JSON.stringify(managed) : null,
+        ...(managed && transport && managed.wgReady && gateway.protocolPolicy && JSON.parse(gateway.protocolPolicy).revision===managed.revision && JSON.parse(gateway.protocolPolicy).wgPort===managed.config.wgPort ? {port:managed.config.wgPort}:{}),
+        transport: transport ? JSON.stringify(transport) : null,
+        memoryPct,
+        diskPct,
+        cpuPct,
+        agentVersion,
+        seen: now(),
+        load1: load1 ?? null,
+        cores: cores ?? null,
+      },
     });
   });
-  const list = g.live
+  const current = await db.gateway.findUniqueOrThrow({
+    where: { id: g.id, secretHash: g.secretHash },
+  });
+  const desired = current.protocolPolicy ? JSON.parse(current.protocolPolicy) : null;
+  // Older WG-only agents may resume authorized peers only when WG is enabled.
+  const compatible = !desired || (managed && transport) || (!transport && desired.wg);
+  const list = current.live && compatible
     ? await db.device.findMany({
         where: {
           paused: false,
           access: {
-            tier: { gte: g.tier },
+            tier: { gte: current.tier },
             suspended: false,
             until: { gt: now() },
             member: { banned: false },
@@ -283,9 +344,11 @@ export async function sync(e: H3Event, body: unknown) {
     : [];
   return {
     batch,
+    ...(managed && transport && current.protocolPolicy ? {policy:JSON.parse(current.protocolPolicy)}:{}),
+    ...(transport ? { serverPassword: serverPassword(current) } : {}),
     peers: list
       .filter((d) => d.access.used < d.access.quota)
-      .map((d) => ({ key: d.publicKey, ip: address(d.id) })),
+      .map((d) => ({ key: d.publicKey, ip: address(d.id), ...(transport ? proxyKeys(current,d) : {}) })),
   };
 }
 
@@ -331,6 +394,7 @@ export async function desktop(memberId: string, body?: unknown) {
   });
   if (!g) fail("没有可用节点", 409);
   return {
+    ...(g.transport ? { proxy: { ...transports.parse(JSON.parse(g.transport)), ...proxyKeys(g,d), serverPassword:serverPassword(g) } } : {}),
     address: address(d.id),
     privateKey: credentials(d.nonce).privateKey,
     publicKey: g.publicKey,

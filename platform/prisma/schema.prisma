@@ -114,6 +114,9 @@ model Plan {
 
 /// 交易快照独立保存。价格用分，汇率为每美元折合人民币分。
 model Sale {
+  epayId       String?
+  epay         Epay?     @relation(fields: [epayId], references: [id], onDelete: Restrict)
+  feeFen       Int       @default(0)
   id           String    @id @default(cuid())
   memberId     String
   member       Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
@@ -217,18 +220,28 @@ model Device {
 }
 
 model Gateway {
-  load1      Float?
-  cores      Int?
-  id         String    @id @default(cuid())
-  name       String
-  host       String
-  port       Int
-  publicKey  String    @unique @db.VarChar(64)
-  secretHash String    @unique @db.Char(64)
-  tier       Int
-  live       Boolean   @default(false)
-  seen       DateTime?
-  reports    Report[]
+  protocolPolicy String? @db.Text
+  protocolReport String? @db.Text
+  protocolTotals String? @db.Text
+  transport    String?   @db.Text
+  activePeers  Int       @default(0)
+  totalBytes   BigInt    @default(0) @db.UnsignedBigInt
+  memoryPct    Float?
+  cpuPct       Float?
+  diskPct      Float?
+  agentVersion String?
+  load1        Float?
+  cores        Int?
+  id           String    @id @default(cuid())
+  name         String
+  host         String
+  port         Int
+  publicKey    String    @unique @db.VarChar(64)
+  secretHash   String    @unique @db.Char(64)
+  tier         Int
+  live         Boolean   @default(false)
+  seen         DateTime?
+  reports      Report[]
 
   @@unique([host, port])
 }
@@ -268,6 +281,7 @@ model Audit {
 
 // Only redeemed invitations turn into gateways. No placeholder WireGuard keys.
 model GatewayInvite {
+  protocolPolicy String? @db.Text
   id        String   @id @default(cuid())
   name      String
   host      String
@@ -291,4 +305,30 @@ model Ticket {
 
   @@index([memberId, created])
   @@index([answered, created])
+}
+
+// A change creates a new credential version. Old orders retain their original verifier.
+model Epay {
+  id       String  @id @default(cuid())
+  label    String
+  gateway  String
+  pid      String
+  secret   String  @db.Text
+  kind     String
+  live     Boolean
+  archived Boolean @default(false)
+  bps      Int
+  fixedFen Int
+  rank     Int
+  sales    Sale[]
+}
+
+model MailServer {
+  id       Int     @id @default(1)
+  host     String
+  port     Int
+  username String
+  secret   String  @db.Text
+  sender   String
+  live     Boolean
 }

@@ -50,9 +50,9 @@ export function equal(a: string, b: string) {
     timingSafeEqual(Buffer.from(a), Buffer.from(b))
   );
 }
-export function seal(s: string) {
+export function seal(s: string, purpose = "payout") {
   const iv = randomBytes(12),
-    c = createCipheriv("aes-256-gcm", derive("payout"), iv);
+    c = createCipheriv("aes-256-gcm", derive(purpose), iv);
   return Buffer.concat([
     iv,
     c.update(s, "utf8"),
@@ -60,9 +60,9 @@ export function seal(s: string) {
     c.getAuthTag(),
   ]).toString("base64");
 }
-export function openAccount(s: string) {
+export function openAccount(s: string, purpose = "payout") {
   const b = Buffer.from(s, "base64"),
-    d = createDecipheriv("aes-256-gcm", derive("payout"), b.subarray(0, 12));
+    d = createDecipheriv("aes-256-gcm", derive(purpose), b.subarray(0, 12));
   d.setAuthTag(b.subarray(-16));
   return Buffer.concat([d.update(b.subarray(12, -16)), d.final()]).toString();
 }
