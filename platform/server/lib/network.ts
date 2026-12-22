@@ -124,6 +124,15 @@ export async function subscription(e: H3Event, secret: string) {
       "; expire=" +
       Math.floor(+d.access.until / 1000),
   );
+  setHeader(
+    e,
+    "profile-title",
+    "base64:" + Buffer.from("OLVU").toString("base64"),
+  );
+  setHeader(e, "profile-update-interval", "12");
+  setHeader(e, "isp-name", "OLVU");
+  setHeader(e, "isp-url", "https://ios3.cn/account");
+  setHeader(e, "isp-faq", "https://ios3.cn/ios");
   if (q.format === "wg") {
     const g = nodes.find((x) => x.id === q.node) || (!q.node ? nodes[0] : null);
     if (!g) fail("节点不可用");
