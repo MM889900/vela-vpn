@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID, createHash, createHmac, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
+import { parse as parseYaml } from "yaml";
 import { setTimeout as wait } from "node:timers/promises";
 import { PrismaClient } from "@prisma/client";
 const db = new PrismaClient();
@@ -247,7 +248,11 @@ try {
   const device = (await call("user", null, buyer)).access.devices[0];
   const path = device.url.split("/api/")[1];
   assert.match(await call(path + "?format=wg"), /PrivateKey/);
-  assert.equal(JSON.parse(await call(path)).proxies[0].type, "wireguard");
+  const originalConfig = JSON.parse(await call(path));
+  assert.equal(originalConfig.proxies[0].type, "wireguard");
+  assert.deepEqual(parseYaml(await call(path + ".yaml")), originalConfig);
+  assert.deepEqual(parseYaml(await call(path + "?format=clash")), originalConfig);
+  assert.deepEqual(parseYaml(await call(path + ".yaml?format=wg")), originalConfig);
   const detail = { nodeId: g.id, deviceId: device.id };
   const profile = await call("desktop/profile", detail, buyer);
   assert.equal(profile.host, "node.invalid");
@@ -260,6 +265,7 @@ try {
   await call("device/pause", { deviceId: device.id, paused: true }, buyer);
   await call("desktop/profile", detail, buyer, 403);
   await call(path, null, "", 403);
+  await call(path + ".yaml", null, "", 403);
   assert.equal(
     (
       await call(
@@ -303,6 +309,7 @@ try {
   assert.equal((await call("user", null, buyer)).access.used, "12345");
   await call("device/rotate", { deviceId: device.id }, buyer);
   await call(path, null, "", 403);
+  await call(path + ".yaml", null, "", 403);
   const newPeer = (
     await call("sync", { ...ping, batch: randomUUID() }, "", 200, auth)
   ).peers[0];

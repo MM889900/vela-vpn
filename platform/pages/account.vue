@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import QRCode from "qrcode";
+import { clashImportLink, clashSubscription, shadowrocketImportLink, shadowrocketSubscription } from "~/utils/ios-import";
 import { usePortal, date, gb, money, status } from "~/stores/portal";
 const p = usePortal(),
   route = useRoute();
@@ -167,7 +168,7 @@ async function toggleQr(item: any) {
 }
 function importLink(app: string, url: string) {
   const u = encodeURIComponent(url);
-  if (app === "clashmi") return `clashmi://install-config?url=${u}&name=OLVU`;
+  if (app === "clashmi") return clashImportLink(url);
   if (app === "karing")
     return `karing://install-config?url=${u}&name=OLVU&isp-name=OLVU&isp-url=${encodeURIComponent("https://ios3.cn/account")}&isp-faq=${encodeURIComponent("https://ios3.cn/ios")}`;
   return `hiddify://import/${url}#OLVU`;
@@ -270,8 +271,8 @@ function submit() {
             <li>
               {{
                 p.t(
-                  "下载客户端，或用 Clash Mi / Karing / Hiddify 一键导入订阅",
-                  "Download the client, or import with Clash Mi, Karing or Hiddify",
+                  "下载客户端，或用 Shadowrocket / Clash Mi / Karing / Hiddify 一键导入订阅",
+                  "Download the client, or import with Shadowrocket, Clash Mi, Karing or Hiddify",
                 )
               }}
             </li>
@@ -442,7 +443,12 @@ function submit() {
             ><button
               v-if="!item.paused"
               class="btn subtle"
-              @click="p.copy(item.url + '?format=shadowrocket')"
+              @click="p.copy(clashSubscription(item.url))"
+            >{{ p.t("复制 Clash Mi 订阅", "Copy Clash Mi YAML URL") }}</button
+            ><button
+              v-if="!item.paused"
+              class="btn subtle"
+              @click="p.copy(shadowrocketSubscription(item.url))"
             >
               {{
                 p.t("复制 Shadowrocket 订阅", "Copy Shadowrocket URL")
@@ -464,6 +470,12 @@ function submit() {
                   : p.t("订阅二维码", "Subscription QR")
               }}
             </button>
+            <a
+              v-if="!item.paused"
+              class="btn subtle"
+              :href="shadowrocketImportLink(item.url)"
+              >Shadowrocket {{ p.t("一键导入", "Import") }}</a
+            >
             <a
               v-if="!item.paused"
               class="btn subtle"
@@ -498,8 +510,8 @@ function submit() {
             <p class="quiet">
               {{
                 p.t(
-                  "用 Clash Mi、Karing 或 Hiddify 扫码导入。二维码包含订阅密钥，请勿分享。",
-                  "Scan with Clash Mi, Karing or Hiddify. Keep this QR private.",
+                  "此二维码适用于通用 Mihomo 订阅；Clash Mi 建议使用专用导入按钮或复制专用链接。请勿分享二维码。",
+                  "This is the general Mihomo subscription. For Clash Mi, use its dedicated import or copy button. Keep this QR private.",
                 )
               }}
             </p>

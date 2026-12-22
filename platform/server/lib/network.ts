@@ -1,4 +1,5 @@
 import {runtime,aggregate} from "./protocols";
+import { clashYaml, subscriptionToken } from "./clash-subscription";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { getHeader, getQuery, setHeader, type H3Event } from "h3";
 import { z } from "zod";
@@ -101,8 +102,9 @@ export async function devices(
 }
 export const online = () => ({ live: true, seen: { gte: later(-90) } });
 export async function subscription(e: H3Event, secret: string) {
+  const requested = subscriptionToken(secret);
   const d = await db.device.findUnique({
-    where: { tokenHash: hash(secret) },
+    where: { tokenHash: hash(requested.secret) },
     include: { access: { include: { member: true } } },
   });
   if (!d || d.paused || d.access.member.banned || !accessible(d.access))
@@ -113,6 +115,7 @@ export async function subscription(e: H3Event, secret: string) {
   })).filter(n=> !n.protocolReport || (JSON.parse(n.protocolReport).config.wg && JSON.parse(n.protocolReport).wgReady));
   if (!nodes.length) fail("暂无可用节点", 503);
   const q = getQuery(e),
+    format = requested.clash ? "clash" : q.format,
     ip = address(d.id),
     key = credentials(d.nonce).privateKey;
   setHeader(
@@ -130,7 +133,7 @@ export async function subscription(e: H3Event, secret: string) {
   setHeader(e, "isp-name", "OLVU");
   setHeader(e, "isp-url", "https://ios3.cn/account");
   setHeader(e, "isp-faq", "https://ios3.cn/ios");
-  if (q.format === "wg") {
+  if (format === "wg") {
     const g = nodes.find((x) => x.id === q.node) || (!q.node ? nodes[0] : null);
     if (!g) fail("节点不可用");
     setHeader(
@@ -152,7 +155,7 @@ AllowedIPs = 0.0.0.0/0, ::/0
 PersistentKeepalive = 25
 `;
   }
-  if (q.format === "shadowrocket") {
+  if (format === "shadowrocket") {
     const lines = nodes.map((g) => {
       const host = g.host.includes(":") ? "[" + g.host + "]" : g.host;
       const params = new URLSearchParams({
@@ -178,7 +181,7 @@ PersistentKeepalive = 25
     setHeader(e, "cache-control", "no-store");
     return Buffer.from(lines.join("\r\n"), "utf8").toString("base64");
   }
-  // JSON 同时是 YAML 1.2 的子集。Mihomo 支持整份配置订阅。
+  // Keep the original response for existing clients; Clash Mi gets conventional YAML.
   const proxies = nodes.map((g) => ({
     name: g.name + " · " + g.id.slice(-6),
     type: "wireguard",
@@ -194,7 +197,7 @@ PersistentKeepalive = 25
     dns: ["1.1.1.1"],
   }));
   setHeader(e, "content-type", "text/yaml; charset=utf-8");
-  return JSON.stringify({
+  const config = {
     "mixed-port": 7890,
     "allow-lan": false,
     ipv6: false,
@@ -204,7 +207,12 @@ PersistentKeepalive = 25
       { name: "Vela", type: "select", proxies: proxies.map((p) => p.name) },
     ],
     rules: ["MATCH,Vela"],
-  });
+  };
+  if (format === "clash") {
+    setHeader(e, "content-disposition", 'inline; filename="OLVU.yaml"');
+    return clashYaml(config);
+  }
+  return JSON.stringify(config);
 }
 const percentage = z.number().min(0).max(100).optional();
 const transports = z.object({

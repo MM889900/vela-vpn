@@ -27,19 +27,18 @@
       <ol class="list-decimal pl-6 space-y-3">
         <li>登录用户中心，确认套餐有效，并为 iPhone 或 iPad 添加一台设备。</li>
         <li>
-          在设备卡片中点击「复制 Mihomo 订阅」；使用 Shadowrocket 时点击「复制
-          Shadowrocket 订阅」。
+          在设备卡片中点击对应客户端的「一键导入」。若未成功打开客户端，请点击相应的复制按钮：Clash Mi 使用「复制 Clash Mi 订阅」，Shadowrocket 使用「复制 Shadowrocket 订阅」，其他客户端使用「复制 Mihomo 订阅」。
         </li>
-        <li>打开 Clash Mi、Karing 或 Hiddify，添加订阅并粘贴链接。</li>
+        <li>若选择手动导入，请在对应客户端中添加订阅并粘贴链接；Shadowrocket 选择 Subscribe 类型。</li>
         <li>更新订阅后选择延迟较低的节点，首次连接时允许系统 VPN 授权。</li>
         <li>日常使用建议选择规则模式；需要更多流量走线路时再切换全局模式。</li>
       </ol>
       <section class="space-y-3">
         <h3>连不上时先检查</h3>
         <ul class="list-disc pl-6 space-y-2">
-          <li>Clash Mi、Karing、Hiddify 使用 Mihomo 订阅。</li>
+          <li>Clash Mi 优先使用专用 YAML 链接（.yaml）；Karing、Hiddify 使用通用 Mihomo 订阅。</li>
           <li>套餐未到期、流量未用完，设备授权没有暂停。</li>
-          <li>在客户端中手动更新订阅，再重新测延迟。</li>
+          <li>请将客户端更新至最新稳定版。如一键导入未拉起客户端，可先打开客户端，再手动粘贴专用订阅链接，更新后重新测试。</li>
           <li>切换 Wi-Fi / 蜂窝网络，或换一个节点测试。</li>
           <li>订阅泄露或换设备时，先在用户中心重置或移除旧设备。</li>
         </ul>
