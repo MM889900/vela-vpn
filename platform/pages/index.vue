@@ -26,7 +26,7 @@ const faq = computed(() => [
   [
     p.t("iPhone 怎么连接？", "How do I connect on iPhone?"),
     p.t(
-      "OLVU 暂未上架 iOS 客户端。iPhone/iPad 请自备 Shadowrocket，在用户中心复制 Shadowrocket 订阅后导入。",
+      "OLVU 暂未上架 iOS 客户端。iPhone/iPad 推荐使用免费的 Clash Mi、Karing 或 Hiddify，在用户中心复制 Mihomo 订阅后导入。",
       "There is no OLVU iOS app yet. Use your own Shadowrocket app and import the Shadowrocket subscription from your account.",
     ),
   ],
@@ -246,12 +246,12 @@ function choose(a: any, m: number) {
           >
         </div>
         <div class="my-5 space-y-4" v-else-if="platform === 'iOS'">
-          <h3>iPhone / iPad · Shadowrocket</h3>
+          <h3>iPhone / iPad · Clash Mi / Karing / Hiddify</h3>
           <p class="quiet">
             {{
               p.t(
-                "OLVU 暂未上架 iOS 客户端。请自备 Shadowrocket，在用户中心添加设备并复制 Shadowrocket 订阅导入。",
-                "No OLVU iOS app yet. Use your own Shadowrocket app and import the Shadowrocket subscription from your account.",
+                "OLVU 暂未上架 iOS 客户端。推荐免费的 Clash Mi、Karing 或 Hiddify，在用户中心添加设备并复制 Mihomo 订阅导入。",
+                "No OLVU iOS app yet. Use free Clash Mi, Karing or Hiddify and import the Mihomo subscription from your account.",
               )
             }}
           </p>
