@@ -15,6 +15,7 @@ const tab = ref(route.query.tab === "orders" ? 3 : 0),
   page = ref(1);
 const d = computed(() => p.data),
   a = computed(() => d.value?.access);
+const subQr = ref<Record<number, string>>({});
 const name = ref(""),
   plan = ref<any>(),
   months = ref(1),
@@ -98,6 +99,23 @@ function buy() {
     await load();
     await show(item);
   });
+}
+async function toggleQr(item: any) {
+  if (subQr.value[item.id]) {
+    delete subQr.value[item.id];
+    return;
+  }
+  subQr.value[item.id] = await QRCode.toDataURL(item.url, {
+    width: 220,
+    margin: 2,
+  });
+}
+function importLink(app: string, url: string) {
+  const u = encodeURIComponent(url);
+  if (app === "clashmi") return `clashmi://install-config?url=${u}&name=OLVU`;
+  if (app === "karing")
+    return `karing://install-config?url=${u}&name=OLVU&isp-name=OLVU&isp-url=${encodeURIComponent("https://ios3.cn/account")}&isp-faq=${encodeURIComponent("https://ios3.cn/ios")}`;
+  return `hiddify://import/${url}#OLVU`;
 }
 function pauseDevice(item: any) {
   if (
@@ -352,11 +370,56 @@ function submit() {
               :href="item.url + '?format=wg&node=' + node"
               >WireGuard .conf ↓</a
             >
+            <button
+              v-if="!item.paused"
+              class="btn subtle"
+              @click="toggleQr(item)"
+            >
+              {{
+                subQr[item.id]
+                  ? p.t("隐藏二维码", "Hide QR")
+                  : p.t("订阅二维码", "Subscription QR")
+              }}
+            </button>
+            <a
+              v-if="!item.paused"
+              class="btn subtle"
+              :href="importLink('clashmi', item.url)"
+              >Clash Mi {{ p.t("一键导入", "Import") }}</a
+            >
+            <a
+              v-if="!item.paused"
+              class="btn subtle"
+              :href="importLink('karing', item.url)"
+              >Karing {{ p.t("一键导入", "Import") }}</a
+            >
+            <a
+              v-if="!item.paused"
+              class="btn subtle"
+              :href="importLink('hiddify', item.url)"
+              >Hiddify {{ p.t("一键导入", "Import") }}</a
+            >
             <button @click="device('rotate', item.id)">
               {{ p.t("重置", "Rotate") }}</button
             ><button class="danger" @click="device('remove', item.id)">
               {{ p.t("移除", "Remove") }}
             </button>
+          </div>
+          <div v-if="subQr[item.id]" class="mt-4">
+            <img
+              :src="subQr[item.id]"
+              alt="OLVU subscription QR"
+              width="220"
+              height="220"
+            />
+            <p class="quiet">
+              {{
+                p.t(
+                  "用 Clash Mi、Karing 或 Hiddify 扫码导入。二维码包含订阅密钥，请勿分享。",
+                  "Scan with Clash Mi, Karing or Hiddify. Keep this QR private.",
+                )
+              }}
+            </p>
           </div>
         </div>
       </template>
