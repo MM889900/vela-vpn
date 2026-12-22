@@ -1,31 +1,38 @@
-# 帆行 Vela VPN
+# OLVU
 
-基于 Nuxt 3、Vue、TypeScript、Pinia、Tailwind CSS 和 Prisma 的独立订阅平台。控制端使用 MySQL 8，Linux 节点通过 WireGuard 提供网络连接。客户端使用 WireGuard 或 Mihomo。
+OLVU（ios3.cn）现网网站与订阅平台。仓库只保留重新部署网站所需的资料。
 
-| 路径 | 用途 |
-| --- | --- |
-| [platform](platform/README.md) | 平台，含网站、后台、订单、签名回调、一级返佣、Docker Compose 与部署说明 |
-| [platform/node](platform/node) | 节点程序和专用 Linux 服务器的安装脚本 |
-| [windows-client](windows-client/README.md) | Windows x64 测试客户端，含源码、构建、安装、握手判断与故障恢复说明 |
-| [windows-test](windows-test/README.md) | 本机体验版，已合入 1.0.1 套餐选择和模拟换购补丁 |
-| [patches/windows-1.0.1](patches/windows-1.0.1) | 旧 Windows 体验版的原地更新工具，新下载者无需运行 |
+## 目录
 
-## 一键部署 VPS 节点
+- `platform/`：Nuxt 网站、用户中心、管理后台、订阅接口、节点同步脚本、Prisma 数据库结构、Docker Compose 与 Caddy 配置。
+- `platform/public/downloads/latest.json`：客户端更新清单。Windows/Android 安装包不进 Git，部署后放到服务器 `platform/downloads/`。
+- `platform/docs/`：部署、升级、备份和验证说明。
 
-在正式版后台选择「节点管理 → 一键部署节点」，生成仅限一次使用的命令，在独立 Debian 或 Ubuntu VPS 上执行。需要 HTTPS 控制端，详情见[部署与故障恢复](platform/README.md#节点部署)。Windows 体验版仍为本机模拟环境。
+旧品牌 Vela 的内部标识仍保留在数据库、容器和节点程序中，这是现网兼容需要，不要批量改名。
 
-## Windows 本机测试
+## 重新部署
 
-启动 Docker Desktop 的 Linux 容器引擎，在 windows-test 目录双击 1-Start.cmd。启动窗口会显示随机生成的账号密码。测试入口为 http://127.0.0.1:3188/auth 。本机体验版模拟收款，不会向真实支付机构发起扣款。禁止将体验版暴露到公网。更新后的测试版允许模拟换购并保留剩余流量和时间。
+准备一台已安装 Docker Engine 与 Compose 的 Linux 服务器，域名解析到服务器，开放 TCP 80/443。
 
-## 平台部署
+```sh
+git clone https://github.com/MM889900/vela-vpn.git olvu
+cd olvu/platform
+node tools/init.mjs https://ios3.cn owner@example.com
+# 按 platform/README.md 补齐 .env：数据库、MASTER_KEY、SMTP、支付等
+sudo docker compose -f compose.yaml -f compose.lite.yaml up -d --build
+```
 
-先阅读 [平台安装说明](platform/README.md) 和 [验证记录](platform/docs/VERIFICATION.md)。从 platform 目录配置独立的数据库、域名、密钥和发件服务。正式渠道的配置与开通规则保留平台原版行为。平台与体验版各自独立，不要复用数据库和环境文件。
+小内存机器使用 `compose.lite.yaml`。部署后检查：
 
-## 验证状态
+- `https://ios3.cn/`
+- `https://ios3.cn/status`
+- `https://ios3.cn/ios`
+- `https://ios3.cn/api/public`
 
-已在隔离环境测试构建、数据库迁移、模拟支付通知、订阅与返佣。真实商户收款、公网隧道、容量和恢复演练仍待验证。依赖审计记录见 [npm-audit.json](platform/docs/npm-audit.json)，公开运营前请复查风险和适用要求。请勿提交本机凭据、真实设备配置、交易数据和数据库备份。
+## 数据与密钥
+
+不要把 `.env`、数据库备份、设备私钥、订阅链接、支付密钥、Telegram Token 提交到 Git。恢复现网时先恢复数据库和原 `MASTER_KEY`，再启动服务；丢失 `MASTER_KEY` 会使原设备密钥等加密数据无法恢复。
 
 ## 许可
 
-原创代码使用 [MIT](LICENSE) 许可。第三方组件的许可见 [依赖清单](platform/docs/DEPENDENCIES.md)。
+原创代码使用 [MIT](LICENSE) 许可。第三方组件许可见 `platform/docs/DEPENDENCIES.md`。

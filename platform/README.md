@@ -1,4 +1,4 @@
-# 帆行 Vela VPN
+# OLVU Platform
 
 **2.0.0-rc.1** 最新版请优先查看 [易支付、SMTP、升级、备份及验证说明](docs/RC1.md)。下面的 Stripe / NOWPayments 环境变量仅针对对应渠道。
 
