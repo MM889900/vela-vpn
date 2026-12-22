@@ -74,8 +74,13 @@ useHead({ title: brand });
     <footer class="wrap flex flex-wrap justify-between gap-4 py-10 text-sm">
       <span>© {{ new Date().getFullYear() }} {{ brand }}</span
       ><span>{{ c?.settings?.support }}</span
+      ><NuxtLink to="/status">{{ p.t("节点状态", "Status") }}</NuxtLink
+      ><NuxtLink to="/ios">{{ p.t("iOS 教程", "iOS guide") }}</NuxtLink
+      ><NuxtLink to="/terms">{{
+        p.t("服务条款与退款", "Terms & refunds")
+      }}</NuxtLink
       ><NuxtLink to="/privacy">{{
-        p.t("隐私与使用说明", "Privacy & usage")
+        p.t("隐私与日志说明", "Privacy & logs")
       }}</NuxtLink>
     </footer>
   </div>

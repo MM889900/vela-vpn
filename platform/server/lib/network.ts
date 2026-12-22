@@ -146,6 +146,32 @@ AllowedIPs = 0.0.0.0/0, ::/0
 PersistentKeepalive = 25
 `;
   }
+  if (q.format === "shadowrocket") {
+    const lines = nodes.map((g) => {
+      const host = g.host.includes(":") ? "[" + g.host + "]" : g.host;
+      const params = new URLSearchParams({
+        publicKey: g.publicKey,
+        privateKey: key,
+        ip,
+        dns: "1.1.1.1",
+        udp: "1",
+        mtu: "1380",
+      });
+      return (
+        "wg://" +
+        host +
+        ":" +
+        g.port +
+        "?" +
+        params.toString() +
+        "#" +
+        encodeURIComponent(g.name + " · " + g.id.slice(-6))
+      );
+    });
+    setHeader(e, "content-type", "text/plain; charset=utf-8");
+    setHeader(e, "cache-control", "no-store");
+    return Buffer.from(lines.join("\r\n"), "utf8").toString("base64");
+  }
   // JSON 同时是 YAML 1.2 的子集。Mihomo 支持整份配置订阅。
   const proxies = nodes.map((g) => ({
     name: g.name + " · " + g.id.slice(-6),

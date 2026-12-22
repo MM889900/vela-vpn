@@ -12,8 +12,8 @@ const faq = computed(() => [
   [
     p.t("怎样开始使用？", "How do I start?"),
     p.t(
-      "注册并验证邮箱，付款后在用户中心添加设备。下载 WireGuard 配置，或将订阅地址导入 Mihomo。",
-      "Verify your email, pay, add a device and import the WireGuard file or Mihomo URL.",
+      "注册并验证邮箱，付款后在用户中心添加设备。电脑可下载 WireGuard 配置或导入 Mihomo；iPhone/iPad 使用 Shadowrocket 订阅。",
+      "Verify your email, pay, add a device, then import WireGuard/Mihomo on desktop or Shadowrocket on iOS.",
     ),
   ],
   [
@@ -21,6 +21,13 @@ const faq = computed(() => [
     p.t(
       "按上传和下载合计。季付和年付一次获得整个周期的流量。同权益续费会延长到期日，剩余流量继续可用。",
       "Upload and download both count. Each cycle is credited upfront. Renewals carry over remaining data.",
+    ),
+  ],
+  [
+    p.t("iPhone 怎么连接？", "How do I connect on iPhone?"),
+    p.t(
+      "OLVU 暂未上架 iOS 客户端。iPhone/iPad 请自备 Shadowrocket，在用户中心复制 Shadowrocket 订阅后导入。",
+      "There is no OLVU iOS app yet. Use your own Shadowrocket app and import the Shadowrocket subscription from your account.",
     ),
   ],
   [
@@ -238,6 +245,20 @@ function choose(a: any, m: number) {
             ↗</a
           >
         </div>
+        <div class="my-5 space-y-4" v-else-if="platform === 'iOS'">
+          <h3>iPhone / iPad · Shadowrocket</h3>
+          <p class="quiet">
+            {{
+              p.t(
+                "OLVU 暂未上架 iOS 客户端。请自备 Shadowrocket，在用户中心添加设备并复制 Shadowrocket 订阅导入。",
+                "No OLVU iOS app yet. Use your own Shadowrocket app and import the Shadowrocket subscription from your account.",
+              )
+            }}
+          </p>
+          <NuxtLink class="btn" to="/ios">{{
+            p.t("查看 iOS 教程", "Read the iOS guide")
+          }}</NuxtLink>
+        </div>
         <p class="quiet my-5" v-else>
           {{
             p.t(
@@ -247,6 +268,7 @@ function choose(a: any, m: number) {
           }}
         </p>
         <a
+          v-if="platform !== 'iOS'"
           href="https://www.wireguard.com/install/"
           target="_blank"
           rel="noopener"

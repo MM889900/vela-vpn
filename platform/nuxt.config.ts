@@ -21,7 +21,21 @@ export default defineNuxtConfig({
     head: {
       htmlAttrs: { lang: "zh-CN" },
       title: "Vela · 帆行",
-      meta: [{ name: "referrer", content: "no-referrer" }],
+      meta: [
+        { name: "referrer", content: "no-referrer" },
+        {
+          name: "description",
+          content:
+            "Vela 提供多设备加密连接、设备独立密钥、流量透明与实时节点状态，支持 Windows、Android、Mihomo 与 iOS Shadowrocket 订阅。",
+        },
+        { property: "og:type", content: "website" },
+        { property: "og:title", content: "Vela · 帆行" },
+        {
+          property: "og:description",
+          content: "一键启程，自在连接。设备独立密钥、流量透明、节点状态公开。",
+        },
+        { name: "twitter:card", content: "summary" },
+      ],
     },
   },
 });

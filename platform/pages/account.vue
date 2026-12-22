@@ -338,6 +338,14 @@ function submit() {
           <div class="actions">
             <button v-if="!item.paused" class="btn" @click="p.copy(item.url)">
               {{ p.t("复制 Mihomo 订阅", "Copy Mihomo URL") }}</button
+            ><button
+              v-if="!item.paused"
+              class="btn subtle"
+              @click="p.copy(item.url + '?format=shadowrocket')"
+            >
+              {{
+                p.t("复制 Shadowrocket 订阅", "Copy Shadowrocket URL")
+              }}</button
             ><a
               v-if="!item.paused"
               class="btn subtle"

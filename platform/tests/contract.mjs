@@ -248,6 +248,13 @@ try {
   const path = device.url.split("/api/")[1];
   assert.match(await call(path + "?format=wg"), /PrivateKey/);
   assert.equal(JSON.parse(await call(path)).proxies[0].type, "wireguard");
+  const shadowrocket = Buffer.from(
+    await call(path + "?format=shadowrocket"),
+    "base64",
+  ).toString("utf8");
+  assert.match(shadowrocket, /^wg:\/\/node\.invalid:51820\?/);
+  assert.match(shadowrocket, /publicKey=/);
+  assert.match(shadowrocket, /privateKey=/);
   const detail = { nodeId: g.id, deviceId: device.id };
   const profile = await call("desktop/profile", detail, buyer);
   assert.equal(profile.host, "node.invalid");
