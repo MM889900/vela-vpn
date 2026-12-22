@@ -12,8 +12,8 @@ const faq = computed(() => [
   [
     p.t("怎样开始使用？", "How do I start?"),
     p.t(
-      "注册并验证邮箱，付款后在用户中心添加设备。电脑可下载 WireGuard 配置或导入 Mihomo；iPhone/iPad 使用 Shadowrocket 订阅。",
-      "Verify your email, pay, add a device, then import WireGuard/Mihomo on desktop or Shadowrocket on iOS.",
+      "注册并验证邮箱，付款后在用户中心添加设备。电脑可下载 WireGuard 配置或导入 Mihomo；iPhone/iPad 使用 Clash Mi、Karing 或 Hiddify 导入 Mihomo 订阅。",
+      "Verify your email, pay, add a device, then import WireGuard/Mihomo on desktop or Mihomo in Clash Mi, Karing or Hiddify on iOS.",
     ),
   ],
   [
@@ -27,7 +27,7 @@ const faq = computed(() => [
     p.t("iPhone 怎么连接？", "How do I connect on iPhone?"),
     p.t(
       "OLVU 暂未上架 iOS 客户端。iPhone/iPad 推荐使用免费的 Clash Mi、Karing 或 Hiddify，在用户中心复制 Mihomo 订阅后导入。",
-      "There is no OLVU iOS app yet. Use your own Shadowrocket app and import the Shadowrocket subscription from your account.",
+      "There is no OLVU iOS app yet. Use free Clash Mi, Karing or Hiddify and import the Mihomo subscription from your account.",
     ),
   ],
   [
