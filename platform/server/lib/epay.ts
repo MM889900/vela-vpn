@@ -47,6 +47,7 @@ export async function verifyEpay(raw: string) {
   const ep = sale?.epay;
   if (
     !ep ||
+    !["alipay", "wxpay"].includes(ep.kind) ||
     sale?.id !== saleId ||
     fields.sign_type !== "MD5" ||
     !equal(sign(fields, ep), (fields.sign || "").toLowerCase())

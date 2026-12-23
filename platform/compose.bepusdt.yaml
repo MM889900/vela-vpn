@@ -1,0 +1,15 @@
+# Optional: -f compose.yaml -f compose.lite.yaml -f compose.bepusdt.yaml
+services:
+  web:
+    environment:
+      OLVU_BEPUSDT_ENABLED: "true"
+  bepusdt:
+    build:
+      context: .
+      dockerfile: Dockerfile.bepusdt
+    restart: unless-stopped
+    volumes:
+      - bepusdt_data:/var/lib/bepusdt
+    # Only accessible to services; no public admin/payment port.
+volumes:
+  bepusdt_data:

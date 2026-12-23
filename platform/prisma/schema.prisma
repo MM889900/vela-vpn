@@ -332,3 +332,8 @@ model MailServer {
   sender   String
   live     Boolean
 }
+
+model BepusdtAdmin {
+  id Int @id
+  secret String @db.Text
+}

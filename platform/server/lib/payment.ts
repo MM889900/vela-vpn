@@ -1,3 +1,4 @@
+import { beEnabled, isBe, beInvoice, beVerify } from "./bepusdt";
 import { epayInvoice, verifyEpay } from "./epay";
 import { createHmac } from "node:crypto";
 import { getHeader, type H3Event } from "h3";
@@ -85,7 +86,7 @@ export async function purchase(m: Member, input: unknown) {
       : null;
     if (
       p.epayId &&
-      (!ep || p.channel !== (ep.kind === "wxpay" ? "WECHAT" : "ALIPAY"))
+      (!ep || (isBe(ep.kind) ? (!beEnabled() || p.channel !== "USDT") : p.channel !== (ep.kind === "wxpay" ? "WECHAT" : "ALIPAY")))
     )
       fail("支付方式已更新，请刷新页面");
     const feeFen = ep
@@ -109,7 +110,7 @@ export async function purchase(m: Member, input: unknown) {
         deadline: later(3600),
       },
     });
-    if (ep) {
+    if (ep && !isBe(ep.kind)) {
       const result = await t.sale.update({
         where: { id: record.id },
         data: epayInvoice(record, ep),
@@ -121,7 +122,8 @@ export async function purchase(m: Member, input: unknown) {
   if (!sale.fresh) return sale.record;
   // 网络请求在事务外执行。超时后保留订单，不在未知状态下重复请求收款。
   try {
-    const data = await invoice(sale.record);
+    const profile = sale.record.epayId ? await db.epay.findUniqueOrThrow({ where: { id: sale.record.epayId } }) : null;
+    const data = profile && isBe(profile.kind) ? await beInvoice(sale.record, profile) : await invoice(sale.record);
     return await db.sale.update({ where: { id: sale.record.id }, data });
   } catch {
     await audit(db, m.id, "invoice_error", sale.record.id);
@@ -218,6 +220,11 @@ function signedStripe(e: H3Event, raw: string) {
   return JSON.parse(raw);
 }
 export async function callback(e: H3Event, kind: string, raw: string) {
+  if (kind === "bepusdt") {
+    const v = await beVerify(raw);
+    if (v) await settle(v.saleId, v.remote, v.trade, v.trade, v.valid);
+    return "success";
+  }
   if (kind === "epay") {
     const v = await verifyEpay(raw);
     await settle(

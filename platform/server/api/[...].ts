@@ -1,3 +1,4 @@
+import { beOperations } from "../lib/bepusdt";
 import { dashboard, operations } from "../lib/operations";
 import { z, ZodError } from "zod";
 import {
@@ -48,7 +49,10 @@ export default defineEventHandler(async (e) => {
         post ? raw : (e.node.req.url || "").split("?")[1] || "",
       );
     }
-    if (area === "payment" && post) return await callback(e, action, raw);
+    if (area === "payment" && post) {
+      if (action === "bepusdt") setHeader(e, "Content-Type", "text/plain; charset=utf-8");
+      return await callback(e, action, raw);
+    }
     if (post && !getHeader(e, "content-type")?.startsWith("application/json"))
       fail("仅接受 JSON", 415);
     const body = JSON.parse(raw);
@@ -87,6 +91,8 @@ export default defineEventHandler(async (e) => {
       if (area === "admin") {
         if (m.role !== "ADMIN") fail("仅限管理员", 403);
         if (!post && action === "operations") return dashboard();
+        if (action === "bepusdt-status" && !post) return beOperations(m.id, "status", {});
+        if (post && action.startsWith("bepusdt-") && action !== "bepusdt-status") return beOperations(m.id, action.slice(8), body);
         if (
           post &&
           ["epay-save", "epay-remove", "mail-save", "mail-test"].includes(

@@ -55,6 +55,7 @@ onMounted(() => p.init(load));
 <template>
   <div v-if="data" class="space-y-4">
     <template v-if="tab === 10">
+      <BepusdtAdmin />
       <div class="box">
         <p class="kicker">EPAY · 支付通知</p>
         <div class="flex items-center justify-between flex-wrap gap-3 mt-2">

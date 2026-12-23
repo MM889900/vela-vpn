@@ -1,3 +1,4 @@
+import { beEnabled, beKinds } from "./bepusdt";
 import { z } from "zod";
 import type { Member } from "@prisma/client";
 import {
@@ -36,7 +37,7 @@ export async function catalog() {
           : settings.wechat),
   );
   const methods = await db.epay.findMany({
-    where: { live: true, archived: false },
+    where: { live: true, archived: false, kind: { in: beEnabled() ? ["alipay", "wxpay", ...beKinds] : ["alipay", "wxpay"] } },
     select: { id: true, label: true, kind: true, bps: true, fixedFen: true },
     orderBy: [{ rank: "asc" }, { id: "asc" }],
   });

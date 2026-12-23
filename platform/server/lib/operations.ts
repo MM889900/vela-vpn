@@ -122,7 +122,7 @@ export async function operations(
     if (op === "epay-remove") {
       const key = z.object({ id }).parse(body).id;
       await t.epay.update({
-        where: { id: key },
+        where: { id: key, kind: { in: ["alipay", "wxpay"] } },
         data: { live: false, archived: true },
       });
       await audit(t, actor, "epay_removed", key);
@@ -141,7 +141,7 @@ export async function operations(
       key &&
       !(
         await t.epay.updateMany({
-          where: { id: key, archived: false },
+          where: { id: key, archived: false, kind: { in: ["alipay", "wxpay"] } },
           data: { live: false, archived: true },
         })
       ).count
@@ -174,7 +174,7 @@ export async function dashboard() {
   const [channels, smtp, today, month, total, rewards, paid, review] =
     await Promise.all([
       db.epay.findMany({
-        where: { archived: false },
+        where: { archived: false, kind: { in: ["alipay", "wxpay"] } },
         omit: { secret: true },
         orderBy: { rank: "asc" },
       }),

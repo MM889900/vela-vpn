@@ -142,7 +142,7 @@ function buy() {
       planId: plan.value.id,
       months: months.value,
       channel: method.value
-        ? method.value.kind === "alipay"
+        ? method.value.kind.startsWith("usdt.") ? "USDT" : method.value.kind === "alipay"
           ? "ALIPAY"
           : "WECHAT"
         : channel.value,
@@ -151,7 +151,7 @@ function buy() {
     page.value = 1;
     await load();
     await show(item);
-    if (item.epayId && item.payUrl && item.state === "PENDING")
+    if (item.channel !== "USDT" && item.epayId && item.payUrl && item.state === "PENDING")
       window.location.assign(item.payUrl);
   });
 }
@@ -515,14 +515,14 @@ function submit() {
           <p class="quiet">{{ order.id }}</p>
           <template v-if="order.state === 'PENDING' && order.payUrl">
             <div v-if="order.channel === 'USDT'" class="my-4">
-              <b>{{ order.cryptoAmount }} USDT · TRC20</b
-              ><img v-if="qr" :src="qr" alt="TRC20" /><button
+              <b>{{ order.cryptoAmount }} USDT · {{ order.remoteId?.startsWith("be:usdt.bep20:") ? "BEP20 (BSC)" : "TRC20" }}</b
+              ><img v-if="qr" :src="qr" alt="USDT 收款地址" /><button
                 class="break-all"
                 @click="p.copy(order.payUrl)"
               >
                 {{ order.payUrl }} ⧉
               </button>
-              <p>仅限 TRC20 网络。请核对地址、金额及有效期。</p>
+              <p>仅限 {{ order.remoteId?.startsWith("be:usdt.bep20:") ? "BEP20 (BSC)" : "TRC20" }} 网络。请支付准确金额，并核对地址及有效期。</p>
             </div>
             <a v-else class="btn my-4" :href="order.payUrl"
               >{{ status(order.channel) }} ↗</a
