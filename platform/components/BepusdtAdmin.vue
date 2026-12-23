@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePortal } from "~/stores/portal";
 const p = usePortal(), data = ref<any>(), error = ref(""), chain = ref("usdt.trc20"), address = ref(""), existing = ref(false), credentials = reactive({ username: "", password: "", secure: "" });
+const provider = ref("trongrid"), providerKey = ref("");
 const networks = [{ id: "usdt.trc20", name: "TRC20 (TRON)" }, { id: "usdt.bep20", name: "BEP20 (BSC)" }];
 async function load() {
   try { data.value = await p.api("admin/bepusdt-status"); error.value = ""; }
@@ -11,6 +12,7 @@ function act(op: string, body: any) {
     await p.api("admin/bepusdt-" + op, body);
     if (op === "wallet-add") address.value = "";
     if (op === "setup") credentials.password = "";
+    if (op === "provider-key") providerKey.value = "";
     p.tell("USDT 配置已保存");
     await load();
   });
@@ -36,7 +38,9 @@ onMounted(load);
         </form>
       </template>
       <template v-else>
+        <div class="row"><span>USDT/CNY 汇率：{{ data.rate || "尚未同步" }} <small>{{ data.rateUpdated }}</small></span><button :disabled="p.busy" @click="act('sync-rate', {})">同步汇率</button></div>
         <div v-for="n in networks" :key="n.id" class="row"><b>{{ n.name }} · {{ active(n.id) ? "已启用" : "已停用" }}</b><button :disabled="p.busy" @click="act('method', {chain:n.id,live:!active(n.id)})">{{ active(n.id) ? "停用" : "启用" }}</button></div>
+        <details class="space-y-2"><summary>可选：链上查询与汇率 API 密钥</summary><form @submit.prevent="act('provider-key', {provider,key:providerKey})"><label>服务<select v-model="provider"><option value="trongrid">TronGrid</option><option value="coingecko">CoinGecko</option></select></label><label>API 密钥<input required type="password" autocomplete="new-password" v-model="providerKey" /></label><button class="btn" :disabled="p.busy">保存密钥</button></form></details>
         <h4>收款地址</h4>
         <form class="space-y-2" @submit.prevent="act('wallet-add', {chain,address})">
           <label>网络<select v-model="chain"><option v-for="n in networks" :key="n.id" :value="n.id">{{ n.name }}</option></select></label>
