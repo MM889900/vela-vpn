@@ -1,0 +1,63 @@
+name: OLVU BEpusdt isolated verification
+on:
+  push:
+    branches: ["feat/bepusdt-v1.24.4"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: CI-only-local-123
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: check_bepusdt
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    defaults:
+      run:
+        working-directory: platform
+    env:
+      DATABASE_URL: mysql://root:CI-only-local-123@127.0.0.1:3306/check_bepusdt
+      ADMIN_EMAIL: ci-admin@example.invalid
+      ADMIN_PASSWORD: CI-only-admin-123456
+      MASTER_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - name: Install and build
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm run build
+      - name: Download exact gateway release and verify checksum
+        run: |
+          mkdir -p /tmp/olvu-be-ci
+          curl -fsSL https://github.com/v03413/BEpusdt/releases/download/v1.24.4/linux-amd64-BEpusdt.tar.gz -o /tmp/olvu-be-ci/be.tar.gz
+          echo "fa4a943c020964d717763058d6d8fb07a93f31188301d570f03a89232c87460f  /tmp/olvu-be-ci/be.tar.gz" | sha256sum -c -
+          tar xzf /tmp/olvu-be-ci/be.tar.gz -C /tmp/olvu-be-ci
+          node tests/bepusdt.mjs /tmp/olvu-be-ci/bepusdt
+      - name: MySQL migration and end-to-end USDT test
+        run: |
+          npm run migrate
+          npm run seed
+          node tests/bepusdt-full.mjs /tmp/olvu-be-ci/bepusdt
+      - name: Existing payment and website regression
+        env:
+          DATABASE_URL: mysql://root:CI-only-local-123@127.0.0.1:3306/check_regression
+        run: |
+          docker exec ${{ job.services.mysql.id }} mysql -uroot -pCI-only-local-123 -e 'CREATE DATABASE check_regression'
+          npm run migrate
+          npm run seed
+          npm test
