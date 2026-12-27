@@ -1,0 +1,17 @@
+FROM golang:1.26-alpine AS build
+RUN apk add --no-cache git nodejs npm
+WORKDIR /src
+RUN git clone https://github.com/v03413/BEpusdt.git . && git checkout 8a91be6a155c28cc07db18aaad0ecd06aae71582
+COPY source.tar.gz /tmp/
+RUN tar xzf /tmp/source.tar.gz -C /src
+RUN cd web && npm ci && npm run build || true
+RUN cp -r static/secure /tmp/secure 2>/dev/null; mkdir -p static/secure; cp -r /tmp/secure/* static/secure/ 2>/dev/null || true
+RUN CGO_ENABLED=0 go build -trimpath -o /bepusdt .
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates curl
+COPY --from=build /bepusdt /usr/local/bin/bepusdt
+ENV TZ=UTC
+WORKDIR /var/lib/bepusdt
+EXPOSE 8080
+ENTRYPOINT ["bepusdt"]
+CMD ["start"]
