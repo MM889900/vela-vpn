@@ -1,0 +1,36 @@
+{
+  "name": "OLVU",
+  "generatedAt": "2026-12-23T17:21:00+08:00",
+  "windows": {
+    "version": "21",
+    "build": 21,
+    "url": "https://ios3.cn/downloads/OLVU-Windows-21.exe",
+    "size": 62677941,
+    "sha256": "b2429ddd073fd5ff6d7ac59a128049fb7f7bd775542a6503dee704b80c06475b",
+    "minimumOs": "Windows 10 x64",
+    "notes": [
+      "支持 WireGuard 与 VLESS",
+      "建议保留上一稳定版用于回退"
+    ]
+  },
+  "android": {
+    "version": "30",
+    "build": 30,
+    "url": "https://ios3.cn/downloads/OLVU-Android-30.apk",
+    "size": 39611192,
+    "sha256": "55158e939176c02b3e9992e272806631c92cd889267cb15ae1ed538ba637b9f8",
+    "minimumOs": "Android 8",
+    "notes": [
+      "BEP20 收银台，选套餐直接付款"
+    ]
+  },
+  "ios": {
+    "clients": [
+      "Clash Mi",
+      "Karing",
+      "Hiddify"
+    ],
+    "subscriptionFormat": "mihomo",
+    "guide": "https://ios3.cn/ios"
+  }
+}
