@@ -168,9 +168,138 @@ function transfer(op: string, id: string) {
   if (reference)
     action(op, { id, reference, state: "PAID" }, "确认流水号与金额均已核对？");
 }
+const gridDark = ref(false);
+const filterBy = ref("全部");
+const sortBy = ref("最新注册");
+const selected = ref<string[]>([]);
+const expanded = ref("");
+const sampled = ref(Date.now());
+const gridRows = computed(() =>
+  ((a.value?.users ?? []) as any[]).map((u: any) => {
+    const sub = u.access;
+    const used = Number(sub?.used ?? 0);
+    const quota = Number(sub?.quota ?? 0);
+    const remaining = Math.max(0, quota - used);
+    const expiry = sub ? Date.parse(sub.until) : Infinity;
+    const days = Math.ceil((expiry - sampled.value) / 86400000);
+    const seen = sub?.devices?.[0]?.seen;
+    const recent = !!seen && Date.parse(seen) >= sampled.value - 180000;
+    const state = u.banned
+      ? "已封禁"
+      : !sub
+        ? "无订阅"
+        : sub.suspended
+          ? "已暂停"
+          : days <= 0
+            ? "已到期"
+            : !remaining
+              ? "已用尽"
+              : "正常";
+    return {
+      u,
+      used,
+      remaining,
+      expiry,
+      days,
+      seen,
+      recent,
+      state,
+      percent: quota ? Math.min(100, (100 * used) / quota) : 0,
+      low: !!sub && remaining <= quota * 0.1,
+      soon: days > 0 && days <= 7,
+    };
+  }),
+);
+type GridRow = (typeof gridRows.value)[number];
+const gridStats = computed(() => {
+  const rows: GridRow[] = gridRows.value;
+  return {
+    users: rows.length,
+    subs: rows.filter((r) => r.u.access).length,
+    low: rows.filter((r) => r.low).length,
+    soon: rows.filter((r) => r.soon).length,
+    expired: rows.filter((r) => r.days <= 0).length,
+    used: rows.reduce((n, r) => n + r.used, 0),
+  };
+});
+const visibleRows = computed(() => {
+  const rows: GridRow[] = gridRows.value;
+  const f = filterBy.value;
+  const result = rows.filter(
+    (r) =>
+      f === "全部" ||
+      f === r.state ||
+      (f === "近期活跃" && r.recent) ||
+      (f === "流量不足" && r.low) ||
+      (f === "7天内到期" && r.soon),
+  );
+  if (sortBy.value === "到期优先") result.sort((x, y) => x.expiry - y.expiry);
+  if (sortBy.value === "活跃优先")
+    result.sort((x, y) => Number(y.recent) - Number(x.recent));
+  if (sortBy.value === "剩余最少")
+    result.sort(
+      (x, y) =>
+        Number(!!y.u.access) - Number(!!x.u.access) ||
+        x.remaining - y.remaining,
+    );
+  return result;
+});
+const selectable = computed(() =>
+  visibleRows.value.filter((r) => r.u.access && !r.u.banned).map((r) => r.u.id),
+);
+watch([a, filterBy], () => {
+  selected.value = [];
+  expanded.value = "";
+  sampled.value = Date.now();
+});
+function bulkSuspend(suspended: boolean) {
+  const targets = visibleRows.value.filter(
+    ({ u }) =>
+      selected.value.includes(u.id) &&
+      u.access &&
+      !u.banned &&
+      u.access.suspended !== suspended,
+  );
+  if (!targets.length) {
+    p.tell("没有需要变更的订阅");
+    return;
+  }
+  if (
+    !confirm(
+      "确认" + (suspended ? "暂停" : "恢复") + targets.length + " 个订阅？",
+    )
+  )
+    return;
+  p.run(async () => {
+    let done = 0;
+    try {
+      for (const { u } of targets) {
+        await p.api("admin/suspend", { id: u.id, suspended });
+        done++;
+      }
+    } catch {
+      await load();
+      p.tell(
+        "批量操作中断，已确认 " +
+          done +
+          " / " +
+          targets.length +
+          "，请核对刷新后的状态",
+        true,
+      );
+      return;
+    }
+    await load();
+    p.tell("已更新 " + done + " 个订阅");
+  });
+}
 </script>
 <template>
-  <main class="wrap dashboard" v-if="a">
+  <main
+    class="wrap dashboard"
+    :style="i === 1 ? { maxWidth: '1680px' } : undefined"
+    v-if="a"
+  >
     <aside>
       <p class="kicker">超级管理员</p>
       <button
@@ -192,11 +321,10 @@ function transfer(op: string, id: string) {
         class="flex items-center gap-3"
         @submit.prevent="go(i)"
       >
-        <input v-model="q" placeholder="搜索邮箱或订单号" /><button
-          class="btn small shrink-0"
-        >
-          查找
-        </button>
+        <input
+          v-model="q"
+          :placeholder="i === 1 ? '搜索用户邮箱' : '搜索邮箱或订单号'"
+        /><button class="btn small shrink-0">查找</button>
       </form>
       <div v-if="sensitive" class="box break-all">
         {{ sensitive }}
@@ -223,12 +351,10 @@ function transfer(op: string, id: string) {
         </article>
         <div class="duo">
           <button class="box text-left" @click="go(9)">
-            待处理工单 <b>{{ a.stats.openTickets }}</b
-            >　→
+            待处理工单 <b>{{ a.stats.openTickets }}</b>　→
           </button>
           <button class="box text-left" @click="go(5)">
-            待审核提现 <b>{{ a.stats.pendingPayouts }}</b
-            >　→
+            待审核提现 <b>{{ a.stats.pendingPayouts }}</b>　→
           </button>
         </div>
         <div v-if="warnings.length" class="box text-amber-900" role="status">
@@ -256,75 +382,286 @@ function transfer(op: string, id: string) {
           <h2>{{ v }}</h2>
         </article>
       </div>
-      <template v-if="i === 1"
-        ><article v-for="u in a.users" :key="u.id" class="box">
-          <b>{{ u.email }}</b> ·
-          {{
-            u.role === "ADMIN"
-              ? "超级管理员"
-              : u.role === "SUPPORT"
-                ? "客服管理员"
-                : "用户"
-          }}
-          ·
-          {{ u.banned ? "已封禁" : u.verified ? "已验证" : "未验证" }}
-          <p class="quiet">{{ u.id }} / {{ date(u.joined) }}</p>
-          <p v-if="u.access">
-            {{ u.access.title }} · {{ gb(u.access.used) }} /
-            {{ gb(u.access.quota) }} · {{ date(u.access.until) }} 到期
-          </p>
-          <div class="actions">
-            <button
-              v-if="u.role !== 'ADMIN' && u.verified && !u.banned"
-              @click="
-                action(
-                  'staff',
-                  {
-                    id: u.id,
-                    role: u.role === 'SUPPORT' ? 'MEMBER' : 'SUPPORT',
-                  },
-                  '变更客服权限会使该账号退出。客服可查看和回复全部工单，确认继续？',
-                )
-              "
+      <section v-if="i === 1" class="members" :class="{ night: gridDark }">
+        <div class="controls">
+          <strong>本页 {{ gridStats.users }} 人</strong
+          ><span>有订阅 {{ gridStats.subs }}</span
+          ><span>剩余 ≤10% · {{ gridStats.low }}</span
+          ><span>7天内到期 {{ gridStats.soon }}</span
+          ><span>已到期 {{ gridStats.expired }}</span
+          ><span>已用 {{ gb(String(gridStats.used)) }}</span>
+          <button class="theme" @click="gridDark = !gridDark">
+            {{ gridDark ? "浅色" : "深色" }}表格
+          </button>
+        </div>
+        <div class="controls">
+          本页筛选
+          <select v-model="filterBy" aria-label="本页筛选">
+            <option
+              v-for="f in [
+                '全部',
+                '正常',
+                '无订阅',
+                '已封禁',
+                '已暂停',
+                '已到期',
+                '已用尽',
+                '近期活跃',
+                '流量不足',
+                '7天内到期',
+              ]"
+              :key="f"
             >
-              {{ u.role === "SUPPORT" ? "移除客服权限" : "设为客服管理员" }}
-            </button>
-            <button
-              v-if="u.role === 'MEMBER'"
-              @click="
-                action(
-                  'ban',
-                  { id: u.id, banned: !u.banned },
-                  '确认变更账号状态并撤销会话？',
-                )
-              "
+              {{ f }}
+            </option>
+          </select>
+          <select v-model="sortBy" aria-label="本页排序">
+            <option
+              v-for="f in ['最新注册', '到期优先', '活跃优先', '剩余最少']"
+              :key="f"
             >
-              {{ u.banned ? "解封" : "封禁" }}</button
-            ><button @click="grant(u.id)">调整套餐</button>
-            <template v-if="u.access"
-              ><button
-                @click="
-                  action('rotate', { id: u.id }, '所有设备密钥将失效，确认？')
-                "
+              {{ f }}
+            </option>
+          </select>
+          <span>已选 {{ selected.length }}</span>
+          <button
+            :disabled="p.busy || !selected.length"
+            @click="bulkSuspend(true)"
+          >
+            批量暂停
+          </button>
+          <button
+            :disabled="p.busy || !selected.length"
+            @click="bulkSuspend(false)"
+          >
+            批量恢复
+          </button>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  <input
+                    type="checkbox"
+                    aria-label="全选本页可操作订阅"
+                    :disabled="!selectable.length || p.busy"
+                    :checked="
+                      !!selected.length && selected.length === selectable.length
+                    "
+                    :indeterminate="
+                      !!selected.length && selected.length < selectable.length
+                    "
+                    @change="
+                      selected =
+                        selected.length === selectable.length
+                          ? []
+                          : selectable.slice()
+                    "
+                  />
+                </th>
+                <th
+                  v-for="h in [
+                    '操作',
+                    '启用',
+                    '活跃',
+                    '用户',
+                    '套餐 / 等级',
+                    '流量 · 已用 / 总量',
+                    '剩余',
+                    '到期',
+                  ]"
+                  :key="h"
+                >
+                  {{ h }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <template
+                v-for="{
+                  u,
+                  state,
+                  seen,
+                  recent,
+                  percent,
+                  remaining,
+                  low,
+                  days,
+                  soon,
+                } in visibleRows"
+                :key="u.id"
               >
-                重置订阅</button
-              ><button
-                @click="
-                  action('suspend', {
-                    id: u.id,
-                    suspended: !u.access.suspended,
-                  })
-                "
-              >
-                {{ u.access.suspended ? "恢复" : "暂停" }}
-              </button></template
-            >
-          </div>
-        </article></template
-      >
+                <tr>
+                  <td>
+                    <input
+                      type="checkbox"
+                      :aria-label="'选择 ' + u.email"
+                      v-model="selected"
+                      :value="u.id"
+                      :disabled="!u.access || u.banned || p.busy"
+                    />
+                  </td>
+                  <td>
+                    <button
+                      :aria-expanded="expanded === u.id"
+                      @click="expanded = expanded === u.id ? '' : u.id"
+                    >
+                      {{ expanded === u.id ? "收起" : "管理" }}
+                    </button>
+                  </td>
+                  <td>
+                    <button
+                      v-if="u.access"
+                      class="toggle"
+                      role="switch"
+                      :aria-label="u.email + ' 订阅开关'"
+                      :aria-checked="!u.access.suspended"
+                      :disabled="p.busy || u.banned"
+                      @click="
+                        action(
+                          'suspend',
+                          { id: u.id, suspended: !u.access.suspended },
+                          '确认' +
+                            (u.access.suspended ? '恢复' : '暂停') +
+                            u.email +
+                            ' 的订阅？',
+                        )
+                      "
+                    ></button
+                    ><span v-else>—</span>
+                  </td>
+                  <td
+                    :title="seen ? date(seen) : '暂无活动记录'"
+                    :class="{ ok: recent }"
+                  >
+                    {{ recent ? "近期活跃" : seen ? "未活跃" : "—" }}
+                  </td>
+                  <td>
+                    <strong>{{ u.email }}</strong
+                    ><small
+                      ><b
+                        :class="
+                          state === '正常'
+                            ? 'ok'
+                            : state === '无订阅'
+                              ? ''
+                              : 'bad'
+                        "
+                        >{{ state }}</b
+                      >
+                      · {{ u.verified ? "已验证" : "未验证" }} ·
+                      {{
+                        u.role === "ADMIN"
+                          ? "超级管理员"
+                          : u.role === "SUPPORT"
+                            ? "客服管理员"
+                            : "用户"
+                      }}</small
+                    >
+                  </td>
+                  <template v-if="u.access"
+                    ><td>
+                      {{ u.access.title
+                      }}<small>等级 {{ u.access.tier }}</small>
+                    </td>
+                    <td>
+                      {{ gb(u.access.used) }} / {{ gb(u.access.quota)
+                      }}<progress
+                        :value="percent"
+                        max="100"
+                        :class="{ low }"
+                      ></progress>
+                    </td>
+                    <td>
+                      <b :class="!remaining ? 'bad' : low ? 'warn' : 'ok'">{{
+                        gb(String(remaining))
+                      }}</b>
+                    </td>
+                    <td>
+                      <b :class="days <= 0 ? 'bad' : soon ? 'warn' : 'ok'">{{
+                        days <= 0 ? "已到期" : days + " 天后"
+                      }}</b
+                      ><small>{{ date(u.access.until) }}</small>
+                    </td></template
+                  >
+                  <template v-else><td v-for="n in 4" :key="n">—</td></template>
+                </tr>
+                <tr v-if="expanded === u.id">
+                  <td colspan="9">
+                    <small
+                      >{{ u.id }} · 注册 {{ date(u.joined) }} · 最近活跃
+                      {{ seen ? date(seen) : "暂无记录" }}</small
+                    >
+                    <div class="actions">
+                      <button
+                        v-if="u.role !== 'ADMIN' && u.verified && !u.banned"
+                        @click="
+                          action(
+                            'staff',
+                            {
+                              id: u.id,
+                              role: u.role === 'SUPPORT' ? 'MEMBER' : 'SUPPORT',
+                            },
+                            '变更客服权限会使该账号退出。客服可查看和回复全部工单，确认继续？',
+                          )
+                        "
+                      >
+                        {{
+                          u.role === "SUPPORT"
+                            ? "移除客服权限"
+                            : "设为客服管理员"
+                        }}
+                      </button>
+                      <button
+                        v-if="u.role === 'MEMBER'"
+                        @click="
+                          action(
+                            'ban',
+                            { id: u.id, banned: !u.banned },
+                            '确认变更账号状态并撤销会话？',
+                          )
+                        "
+                      >
+                        {{ u.banned ? "解封" : "封禁" }}</button><button
+                        @click="grant(u.id)"
+                      >
+                        调整套餐
+                      </button>
+                      <template v-if="u.access"
+                        ><button
+                          @click="
+                            action(
+                              'rotate',
+                              { id: u.id },
+                              '所有设备密钥将失效，确认？',
+                            )
+                          "
+                        >
+                          重置订阅
+                        </button></template
+                      >
+                    </div>
+                  </td>
+                </tr>
+              </template>
+              <tr v-if="!visibleRows.length">
+                <td colspan="9">本页没有符合条件的用户</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <footer>
+          近期活跃指刷新前 3 分钟内有未暂停的设备上报。开关仅控制订阅暂停状态。
+        </footer>
+      </section>
       <template v-if="[2, 6, 7].includes(i)">
         <button class="btn" v-if="i === 2" @click="create">＋ 新增套餐</button>
-        <ProtocolManager v-if="i === 6 && !edit" :nodes="a.nodes" @update="Object.assign(a, $event)" />
+        <ProtocolManager
+          v-if="i === 6 && !edit"
+          :nodes="a.nodes"
+          @update="Object.assign(a, $event)"
+        />
         <NodeInstaller
           v-if="i === 6 && !edit"
           :invites="a.invites"
@@ -347,39 +684,41 @@ function transfer(op: string, id: string) {
         >
           <div class="grid sm:grid-cols-2 gap-x-5">
             <template v-for="f in fields" :key="f">
-              <OlvuRegionField v-if="i===6 && f==='name'" v-model="edit.name" />
+              <OlvuRegionField
+                v-if="i === 6 && f === 'name'"
+                v-model="edit.name" />
               <label v-else>
-              <input
-                v-if="typeof edit[f] === 'boolean'"
-                type="checkbox"
-                v-model="edit[f]"
-              />{{ labels[f] }}
-              <input
-                v-if="
-                  [
-                    'monthly',
-                    'quarterly',
-                    'yearly',
-                    'slots',
-                    'gib',
-                    'tier',
-                    'port',
-                    'usdFen',
-                  ].includes(f)
-                "
-                v-model.number="edit[f]"
-                type="number"
-                min="1"
-                required
-              />
-              <input
-                v-else-if="typeof edit[f] !== 'boolean'"
-                v-model="edit[f]"
-                :required="
-                  !['support', 'summary', 'banner', 'logo'].includes(f)
-                "
-              />
-            </label></template>
+                <input
+                  v-if="typeof edit[f] === 'boolean'"
+                  type="checkbox"
+                  v-model="edit[f]"
+                />{{ labels[f] }}
+                <input
+                  v-if="
+                    [
+                      'monthly',
+                      'quarterly',
+                      'yearly',
+                      'slots',
+                      'gib',
+                      'tier',
+                      'port',
+                      'usdFen',
+                    ].includes(f)
+                  "
+                  v-model.number="edit[f]"
+                  type="number"
+                  min="1"
+                  required
+                />
+                <input
+                  v-else-if="typeof edit[f] !== 'boolean'"
+                  v-model="edit[f]"
+                  :required="
+                    !['support', 'summary', 'banner', 'logo'].includes(f)
+                  "
+                /> </label
+            ></template>
           </div>
           <div class="actions">
             <button class="btn" :disabled="p.busy">保存</button
@@ -538,3 +877,149 @@ function transfer(op: string, id: string) {
   </main>
   <main class="wrap py-16" v-else>正在验证管理权限…</main>
 </template>
+
+<style scoped>
+.members {
+  --bg: #fff;
+  --head: #f4f7fc;
+  --line: #e3e8f1;
+  --muted: #607087;
+  --blue: #235acd;
+  --green: #087952;
+  --orange: #a45500;
+  --red: #ba3044;
+  background: var(--bg);
+  color: #192942;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  font-size: 13px;
+}
+.members.night {
+  --bg: #22242a;
+  --head: #2e3037;
+  --line: #393d47;
+  --muted: #adb7ca;
+  --blue: #84b7ff;
+  --green: #8fdc9f;
+  --orange: #ffc56a;
+  --red: #ff9191;
+  color: #f3f6fd;
+  color-scheme: dark;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.members button,
+.members select {
+  width: auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--blue);
+  padding: 5px 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.members button:hover:enabled {
+  border-color: var(--blue);
+}
+.members button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.theme {
+  margin-left: auto;
+}
+.scroll {
+  overflow: auto;
+}
+.members table {
+  width: 100%;
+  white-space: nowrap;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: inherit;
+}
+.members th,
+.members td {
+  padding: 10px 9px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.members th,
+.members tr:hover {
+  background: var(--head);
+}
+.members input {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  vertical-align: middle;
+  accent-color: #246bdf;
+}
+.members small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 4px;
+}
+.members footer {
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.members button.toggle {
+  display: block;
+  width: 34px;
+  height: 20px;
+  border: 0;
+  border-radius: 12px;
+  padding: 3px;
+  background: #777f90;
+}
+.toggle:after {
+  content: "";
+  display: block;
+  border-radius: 50%;
+  background: white;
+  width: 14px;
+  height: 14px;
+}
+.members button.toggle[aria-checked="true"] {
+  background: #246bdf;
+}
+.toggle[aria-checked="true"]:after {
+  transform: translateX(14px);
+}
+.members progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  accent-color: #377cf3;
+  margin-top: 5px;
+}
+.members progress.low {
+  accent-color: var(--orange);
+}
+.ok {
+  color: var(--green);
+}
+.bad {
+  color: var(--red);
+}
+.warn {
+  color: var(--orange);
+}
+.members .actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+</style>
