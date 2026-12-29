@@ -16,7 +16,7 @@ import {
   audit,
   openAccount,
 } from "./core";
-import { devices } from "./network";
+import { devices, link } from "./network";
 import { providerReady } from "./payment";
 const title = z.string().trim().min(1).max(60),
   tier = z.number().int().min(1).max(99);
@@ -108,7 +108,7 @@ export async function report(page: number, search: string) {
     db.member.findMany({
       where: { email },
       omit: { digest: true },
-      include: { access: true },
+      include: { access: { include: { devices: { orderBy: { seen: "desc" } } } } },
       orderBy: { joined: "desc" },
       ...range,
     }),
@@ -166,7 +166,7 @@ export async function report(page: number, search: string) {
     db.payout.count({ where: { state: "REQUESTED" } }),
   ]);
   return {
-    users,
+    users: users.map((u:any)=>({...u,access:u.access?{...u.access,devices:u.access.devices.map((d:any)=>({id:d.id,name:d.name,paused:d.paused,seen:d.seen,link:link(d)}))}:null})),
     orders,
     plans,
     ...nodeData,
@@ -269,6 +269,21 @@ export async function administer(actor: string, op: string, body: any) {
           data: { secretHash: hash(secret), seen: null },
         });
         result = { secret };
+        break;
+      }
+      case "delete-order": {
+        const o = await t.sale.findUniqueOrThrow({ where: { id: id.parse(key) } });
+        if (o.state === "PAID" || o.state === "REVIEW") fail("已支付订单不可删除，请先登记退款", 409);
+        await t.sale.delete({ where: { id: o.id } });
+        await audit(t, actor, "delete_order", o.id);
+        break;
+      }
+      case "delete-log":
+        await t.audit.delete({ where: { id: id.parse(key) } });
+        break;
+      case "clear-logs": {
+        const r = await t.audit.deleteMany({});
+        result = { ok: true, deleted: r.count };
         break;
       }
       case "delete-node":
