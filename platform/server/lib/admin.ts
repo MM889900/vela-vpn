@@ -108,7 +108,18 @@ export async function report(page: number, search: string) {
     db.member.findMany({
       where: { email },
       omit: { digest: true },
-      include: { access: true },
+      include: {
+        access: {
+          include: {
+            devices: {
+              where: { paused: false, seen: { not: null } },
+              select: { seen: true },
+              orderBy: { seen: "desc" },
+              take: 1,
+            },
+          },
+        },
+      },
       orderBy: { joined: "desc" },
       ...range,
     }),
