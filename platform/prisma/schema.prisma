@@ -41,6 +41,7 @@ enum PayoutState {
 }
 
 model Member {
+  trialUsedAt DateTime?
   id         String     @id @default(cuid())
   email      String     @unique
   digest     String
@@ -189,6 +190,7 @@ model Payout {
 }
 
 model Access {
+  isTrial   Boolean  @default(false)
   memberId  String   @id
   member    Member   @relation(fields: [memberId], references: [id], onDelete: Restrict)
   title     String
