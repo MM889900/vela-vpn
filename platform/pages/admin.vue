@@ -150,6 +150,16 @@ function create() {
           live: false,
         };
 }
+const trialHours = ref(24);
+const trialGib = ref(2);
+function startTrial(u: any) {
+  const hours = trialHours.value, gib = trialGib.value;
+  if (!Number.isInteger(hours) || hours < 1 || hours > 168 ||
+      !Number.isInteger(gib) || gib < 1 || gib > 20)
+    return p.tell("请填写整数，时长 1–168 小时，流量 1–20 GiB", true);
+  action("trial", { id: u.id, hours, gib },
+    `确认给 ${u.email} 免费开通 ${hours} 小时、${gib} GiB、1 台设备的 L1 试用？每个账号限一次。`);
+}
 function grant(id: string) {
   const index = prompt(
     "输入套餐序号。将覆盖原订阅、清零流量并移除全部设备。\n" +
@@ -255,6 +265,8 @@ const selectable = computed(() =>
 watch([a, filterBy], () => {
   selected.value = [];
   expanded.value = "";
+  trialHours.value = 24;
+  trialGib.value = 2;
   sampled.value = Date.now();
 });
 function bulkSuspend(suspended: boolean) {
@@ -598,6 +610,12 @@ function bulkSuspend(suspended: boolean) {
                       >{{ u.id }} · 注册 {{ date(u.joined) }} · 最近活跃
                       {{ seen ? date(seen) : "暂无记录" }}</small
                     >
+                    <div v-if="u.role === 'MEMBER' && !u.banned && !u.access && !u.trialUsedAt" class="actions trial">
+                      <label>试用时长（小时）<input type="number" min="1" max="168" v-model.number="trialHours" /></label>
+                      <label>流量（GiB）<input type="number" min="1" max="20" v-model.number="trialGib" /></label>
+                      <span>L1 · 1 台设备</span>
+                      <button :disabled="p.busy" @click="startTrial(u)">一键开通试用</button>
+                    </div>
                     <div class="actions">
                       <button
                         v-if="u.role !== 'ADMIN' && u.verified && !u.banned"
@@ -1046,4 +1064,7 @@ function bulkSuspend(suspended: boolean) {
   flex-wrap: wrap;
   margin-top: 10px;
 }
+.members .trial { align-items: center; }
+.members .trial input { width: 76px; height: 32px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; color: inherit; background: var(--bg); }
+.members .trial button { color: white; background: #245adb; }
 </style>
