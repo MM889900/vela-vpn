@@ -13,11 +13,33 @@
 	}
 	@static path /_nuxt/*
 	header @static Cache-Control "public, max-age=31536000, immutable"
-	@latest path /downloads/latest.json
-	header @latest Cache-Control "no-cache"
-	@downloads path /downloads/*
+	@latest path /downloads/latest.json /downloads/olvu-update.json
+	header @latest {
+		Cache-Control "no-store, max-age=0"
+		defer
+	}
+	@downloads {
+		path /downloads/*
+		not path /downloads/latest.json /downloads/olvu-update.json
+	}
 	header @downloads Cache-Control "public, max-age=86400"
-	reverse_proxy web:3000 {
+	# OLVU static packages 24
+    @olvu24 path /downloads/OLVU-Windows-24.exe /downloads/OLVU-Windows-24-Setup25.exe /downloads/OLVU-Android-30.apk
+    handle @olvu24 {
+        uri strip_prefix /downloads
+        root * /srv/vela-downloads/olvu24
+        header Content-Disposition attachment
+        file_server
+    }
+    # OLVU static packages 25
+    @olvu25 path /downloads/OLVU-Windows-25.exe /downloads/OLVU-Windows-25-R2.exe
+    handle @olvu25 {
+        uri strip_prefix /downloads
+        root * /srv/vela-downloads/olvu25
+        header Content-Disposition attachment
+        file_server
+    }
+    reverse_proxy web:3000 {
 		header_up X-Real-IP {remote_host}
 	}
 }

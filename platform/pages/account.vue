@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import QRCode from "qrcode";
+import { clashImportLink, clashSubscription, shadowrocketImportLink, shadowrocketSubscription } from "~/utils/ios-import";
 import { usePortal, date, gb, money, status } from "~/stores/portal";
 const p = usePortal(),
   route = useRoute();
@@ -22,12 +23,10 @@ const name = ref(""),
   channel = ref(""),
   order = ref<any>(),
   qr = ref(""),
+  checkoutOpen = ref(false),
+  checkoutRefreshing = ref(false),
   amount = ref(""),
-  dest = ref(""),
-  node = ref("");
-const eligible = computed(
-  () => d.value?.nodes.filter((n: any) => n.tier <= a.value?.tier) || [],
-);
+  dest = ref("");
 const onlineCount = computed(
   () =>
     a.value?.devices?.filter(
@@ -83,6 +82,7 @@ async function load() {
 function go(i: number, n = 1) {
   tab.value = i;
   page.value = n;
+  checkoutOpen.value = false;
   order.value = null;
   plan.value = null;
   p.run(load);
@@ -116,8 +116,27 @@ async function show(o: any) {
   tab.value = 3;
   order.value = o;
   qr.value = "";
-  if (o.channel === "USDT" && o.payUrl)
-    qr.value = await QRCode.toDataURL(o.payUrl, { width: 208, margin: 2 });
+  if (o.channel === "USDT" && o.payUrl && o.state === "PENDING") {
+    checkoutOpen.value = true;
+    clearInterval(polling);
+    const image = await QRCode.toDataURL(o.payUrl, { width: 208, margin: 2 });
+    if (order.value?.id === o.id) qr.value = image;
+  }
+}
+async function refreshCheckout(silent = false) {
+  if (checkoutRefreshing.value || !order.value || p.busy) return;
+  const id = order.value.id;
+  checkoutRefreshing.value = true;
+  try {
+    const result = await p.api("user?page=" + page.value);
+    if (tab.value === 3 && order.value?.id === id) {
+      p.data = result;
+      const fresh = result.sales.find((o: any) => o.id === id);
+      if (fresh) order.value = fresh;
+    }
+  } catch {
+    if (!silent) p.tell(p.t("暂时无法刷新，请稍后重试", "Could not refresh. Try again."));
+  } finally { checkoutRefreshing.value = false; }
 }
 const method = computed(() =>
   d.value?.methods?.find((m: any) => m.id === channel.value),
@@ -142,7 +161,7 @@ function buy() {
       planId: plan.value.id,
       months: months.value,
       channel: method.value
-        ? method.value.kind === "alipay"
+        ? method.value.kind.startsWith("usdt.") ? "USDT" : method.value.kind === "alipay"
           ? "ALIPAY"
           : "WECHAT"
         : channel.value,
@@ -151,7 +170,7 @@ function buy() {
     page.value = 1;
     await load();
     await show(item);
-    if (item.epayId && item.payUrl && item.state === "PENDING")
+    if (item.channel !== "USDT" && item.epayId && item.payUrl && item.state === "PENDING")
       window.location.assign(item.payUrl);
   });
 }
@@ -167,7 +186,7 @@ async function toggleQr(item: any) {
 }
 function importLink(app: string, url: string) {
   const u = encodeURIComponent(url);
-  if (app === "clashmi") return `clashmi://install-config?url=${u}&name=OLVU`;
+  if (app === "clashmi") return clashImportLink(url);
   if (app === "karing")
     return `karing://install-config?url=${u}&name=OLVU&isp-name=OLVU&isp-url=${encodeURIComponent("https://ios3.cn/account")}&isp-faq=${encodeURIComponent("https://ios3.cn/ios")}`;
   return `hiddify://import/${url}#OLVU`;
@@ -270,8 +289,8 @@ function submit() {
             <li>
               {{
                 p.t(
-                  "下载客户端，或用 Clash Mi / Karing / Hiddify 一键导入订阅",
-                  "Download the client, or import with Clash Mi, Karing or Hiddify",
+                  "下载客户端，或用 Shadowrocket / Clash Mi / Karing / Hiddify 一键导入订阅",
+                  "Download the client, or import with Shadowrocket, Clash Mi, Karing or Hiddify",
                 )
               }}
             </li>
@@ -390,15 +409,6 @@ function submit() {
           <button class="btn mt-4" :disabled="!active || p.busy">
             {{ p.t("添加设备", "Add device") }}
           </button>
-          <label
-            >{{ p.t("WireGuard 节点", "WireGuard gateway")
-            }}<select v-model="node">
-              <option value="">{{ p.t("自动选择", "Automatic") }}</option>
-              <option v-for="n in eligible" :key="n.id" :value="n.id">
-                {{ n.name }}
-              </option>
-            </select></label
-          >
           <p class="quiet mt-4">
             {{
               p.t(
@@ -442,17 +452,17 @@ function submit() {
             ><button
               v-if="!item.paused"
               class="btn subtle"
-              @click="p.copy(item.url + '?format=shadowrocket')"
+              @click="p.copy(clashSubscription(item.url))"
+            >{{ p.t("复制 Clash Mi 订阅", "Copy Clash Mi YAML URL") }}</button
+            ><button
+              v-if="!item.paused"
+              class="btn subtle"
+              @click="p.copy(shadowrocketSubscription(item.url))"
             >
               {{
                 p.t("复制 Shadowrocket 订阅", "Copy Shadowrocket URL")
               }}</button
-            ><a
-              v-if="!item.paused"
-              class="btn subtle"
-              :href="item.url + '?format=wg&node=' + node"
-              >WireGuard .conf ↓</a
-            >
+>
             <button
               v-if="!item.paused"
               class="btn subtle"
@@ -464,6 +474,12 @@ function submit() {
                   : p.t("订阅二维码", "Subscription QR")
               }}
             </button>
+            <a
+              v-if="!item.paused"
+              class="btn subtle"
+              :href="shadowrocketImportLink(item.url)"
+              >Shadowrocket {{ p.t("一键导入", "Import") }}</a
+            >
             <a
               v-if="!item.paused"
               class="btn subtle"
@@ -498,8 +514,8 @@ function submit() {
             <p class="quiet">
               {{
                 p.t(
-                  "用 Clash Mi、Karing 或 Hiddify 扫码导入。二维码包含订阅密钥，请勿分享。",
-                  "Scan with Clash Mi, Karing or Hiddify. Keep this QR private.",
+                  "此二维码适用于通用 Mihomo 订阅；Clash Mi 建议使用专用导入按钮或复制专用链接。请勿分享二维码。",
+                  "This is the general Mihomo subscription. For Clash Mi, use its dedicated import or copy button. Keep this QR private.",
                 )
               }}
             </p>
@@ -515,14 +531,8 @@ function submit() {
           <p class="quiet">{{ order.id }}</p>
           <template v-if="order.state === 'PENDING' && order.payUrl">
             <div v-if="order.channel === 'USDT'" class="my-4">
-              <b>{{ order.cryptoAmount }} USDT · TRC20</b
-              ><img v-if="qr" :src="qr" alt="TRC20" /><button
-                class="break-all"
-                @click="p.copy(order.payUrl)"
-              >
-                {{ order.payUrl }} ⧉
-              </button>
-              <p>仅限 TRC20 网络。请核对地址、金额及有效期。</p>
+              <p>{{ order.cryptoAmount }} USDT · {{ order.remoteId?.startsWith("be:usdt.bep20:") ? "BEP20 (BSC)" : "TRC20" }}</p>
+              <button class="btn my-3" @click="show(order)">{{ p.t("打开 USDT 收银台", "Open USDT checkout") }}</button>
             </div>
             <a v-else class="btn my-4" :href="order.payUrl"
               >{{ status(order.channel) }} ↗</a
@@ -531,10 +541,18 @@ function submit() {
               {{ p.t("付款截止", "Pay before") }} {{ date(order.deadline) }}
             </p></template
           >
-          <button class="btn subtle mt-3" @click="go(3)">
+          <button class="btn subtle mt-3" @click="refreshCheckout(false)">
             {{ p.t("刷新订单", "Refresh") }}
           </button>
         </div>
+        <UsdtCheckout
+          v-if="checkoutOpen && order && order.channel === 'USDT'"
+          :order="order"
+          :qr="qr"
+          :refreshing="checkoutRefreshing"
+          @close="checkoutOpen = false"
+          @refresh="refreshCheckout"
+        />
         <p v-if="!d.sales.length" class="box">暂无订单</p>
         <button
           class="row w-full text-left"

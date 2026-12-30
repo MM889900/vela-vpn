@@ -1,3 +1,5 @@
+import QRCode from "qrcode";
+import { beEnabled, beKinds } from "./bepusdt";
 import { z } from "zod";
 import type { Member } from "@prisma/client";
 import {
@@ -12,7 +14,7 @@ import {
   seal,
   type Tx,
 } from "./core";
-import { link, online } from "./network";
+import { link, online, transportReady } from "./network";
 import { providerReady } from "./payment";
 export async function catalog() {
   const [settings, plans, nodes] = await Promise.all([
@@ -21,26 +23,23 @@ export async function catalog() {
       where: { live: true, archived: false },
       orderBy: { monthly: "asc" },
     }),
-    db.gateway.findMany({
-      where: online(),
-      select: { name: true, tier: true, id: true },
-    }),
+    db.gateway.findMany({ where: online() }),
   ]);
   const channels = ["USDT", "ALIPAY", "WECHAT"].filter(
     (k) =>
-      providerReady(k) &&
+      (providerReady(k) || (k === "USDT" && beEnabled())) &&
       (k === "USDT"
-        ? settings.usdt
+        ? settings.usdt || beEnabled()
         : k === "ALIPAY"
           ? settings.alipay
           : settings.wechat),
   );
   const methods = await db.epay.findMany({
-    where: { live: true, archived: false },
+    where: { live: true, archived: false, kind: { in: beEnabled() ? ["alipay", "wxpay", ...beKinds] : ["alipay", "wxpay"] } },
     select: { id: true, label: true, kind: true, bps: true, fixedFen: true },
     orderBy: [{ rank: "asc" }, { id: "asc" }],
   });
-  return { settings, channels, plans, nodes, methods };
+  return { settings, channels, plans, nodes: nodes.filter(transportReady).map((n) => ({ name: n.name, tier: n.tier, id: n.id })), methods };
 }
 export async function balance(t: Tx, memberId: string) {
   const cutoff = now();
@@ -163,4 +162,10 @@ export async function account(m: Member, page: number) {
       email: x.email.slice(0, 1) + "***",
     })),
   };
+}
+
+export async function checkout(id: string) {
+  const sale = await db.sale.findUnique({ where: { id } });
+  if (!sale || sale.channel !== "USDT") fail("订单不存在", 404);
+  return { title: sale.title, months: sale.months, totalFen: sale.totalFen, state: sale.state, deadline: sale.deadline, cryptoAmount: sale.cryptoAmount, payUrl: sale.payUrl, qr: sale.payUrl ? await QRCode.toDataURL(sale.payUrl, { width: 640, margin: 2 }) : "" };
 }

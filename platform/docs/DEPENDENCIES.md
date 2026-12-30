@@ -2,7 +2,7 @@
 
 此清单从随附 npm 锁文件生成，包含开发工具、可选平台包和传递依赖。仅随源码交付依赖声明和锁文件，不打包 node_modules。发布编译产物或容器时，应另行核对相应版本的授权文本、NOTICE 及源码提供义务。
 
-Nuxt、Prisma、MySQL、Caddy、WireGuard、Node.js、Docker 及各支付服务的商标属于各自权利人。系统软件和外部客户端由运营者独立安装，未并入 MIT 源码。
+Nuxt、Prisma、MySQL、Caddy、Node.js、Docker 及各支付服务的商标属于各自权利人。系统软件和外部客户端由运营者独立安装，未并入 MIT 源码。
 
 | 包 | 版本 | 锁文件许可标识 |
 | --- | --- | --- |

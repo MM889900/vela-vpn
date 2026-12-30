@@ -3,7 +3,7 @@ import {usePortal,date} from "~/stores/portal";
 const props=defineProps<{nodes:any[]}>();
 const emit=defineEmits<{update:[payload:any]}>();
 const p=usePortal(), selected=ref(""), draft=ref<any>(), revision=ref(""), command=ref("");
-const items=[["wg","WireGuard","UDP"],["vless","VLESS · REALITY","TCP"],["ss","Shadowsocks","TCP + UDP"]] as const;
+const items=[["vless","VLESS · REALITY","TCP"],["ss","Shadowsocks","TCP + UDP"]] as const;
 const node=computed(()=>props.nodes.find(n=>n.id===selected.value) || props.nodes[0]);
 watch(()=>node.value?.id,()=>{draft.value=null; command.value=""});
 const m=computed(()=>node.value?.manager||{});
@@ -14,13 +14,12 @@ function state(k:string){
  const n=node.value;
  if(!n.live)return "已停用";
  if(!n.online)return "离线";
- if(!actual.value && !m.value.ports)return k==="wg"?"未核验":"未上报";
+ if(!actual.value && !m.value.ports)return "未上报";
  if(actual.value?.error==="apply")return "异常";
- if(k==="wg")return !actual.value?"未核验":!actual.value.config.wg?"已停用":actual.value.wgReady?"已启用":"异常";
  if(m.value.ports?.[k])return "已启用";
  return actual.value&&!actual.value.config[k]?"已停用":"未就绪";
 }
-function port(k:string){return k==="wg"?node.value.port:m.value.ports?.[k]||actual.value?.config[k+"Port"]||"—"}
+function port(k:string){return m.value.ports?.[k]||actual.value?.config[k+"Port"]||"—"}
 function bytes(k:string){
  if(!m.value.totals)return "—";
  const v=Number(m.value.totals[k]||0),i=Math.min(4,Math.floor(Math.log(Math.max(1,v))/Math.log(1024)));
@@ -34,7 +33,7 @@ function refresh(){return p.run(async()=>{emit('update',await p.api("admin/nodes
 function save(){
  const id=node.value.id,config={...draft.value};
  if(!items.some(([k])=>config[k]))return p.tell("请至少开启一种协议");
- if(new Set(items.map(([k])=>config[k+"Port"])).size!==3)return p.tell("端口不能重复");
+ if(new Set(items.map(([k])=>config[k+"Port"])).size!==items.length)return p.tell("端口不能重复");
  if(!confirm("保存到 "+node.value.name+"？修改可能中断已有连接，请先确认防火墙已放行。"))return;
  p.run(async()=>{
  await p.api("admin/protocols",{id,config,revision:revision.value});
@@ -63,20 +62,20 @@ function upgrade(){
 </div>
 <p>以节点上报为准，未检测公网连通性。流量从 Agent 2.2 首次上报起统计。</p>
 <details v-if="actual?.events?.length"><summary>本机检测与最近事件</summary>
-<p>每次同步核对 WireGuard 配置与代理本机 TCP 端口，外部网络和 UDP 仍需客户端验证。</p>
+<p>每次同步核对代理本机 TCP 端口，外部网络仍需客户端验证。</p>
 <p v-for="(ev,j) in actual.events" :key="j">{{date(new Date(ev.at*1000).toISOString())}} · {{errors[ev.state]||"本机检查通过"}} · {{ev.revision.slice(0,6)||"初始配置"}}</p>
 </details>
-<p v-if="pending" class="notice">等待节点应用配置 · WireGuard {{m.desired.wg?m.desired.wgPort:'关'}} · VLESS {{m.desired.vless?m.desired.vlessPort:'关'}} · SS {{m.desired.ss?m.desired.ssPort:'关'}}</p>
+<p v-if="pending" class="notice">等待节点应用配置 · VLESS {{m.desired.vless?m.desired.vlessPort:'关'}} · SS {{m.desired.ss?m.desired.ssPort:'关'}}</p>
 <p v-if="actual?.error" class="notice">{{errors[actual.error]}}</p>
 <template v-if="!actual">
 <p v-if="m.ports && node.agentVersion?.startsWith('2.1.')">此节点仅支持查看。<button type="button" @click="upgrade">获取 2.2 升级命令</button></p>
-<p v-else>当前节点尚未上报管理能力。原 WireGuard 节点可继续使用，新建节点时请选择多协议部署。</p>
+<p v-else>当前节点尚未上报管理能力。新建节点时请选择一键部署（VLESS / Shadowsocks）。</p>
 <template v-if="command"><pre>{{command}}</pre><button type="button" @click="p.copy(command)">复制命令，在对应节点以 root 执行</button></template>
 </template>
 <button v-else-if="!draft" class="primary" type="button" @click="edit">配置协议</button>
 <form v-else @submit.prevent="save">
 <div class="cfg" v-for="[k,title] in items" :key="k"><label><input type="checkbox" v-model="draft[k]">{{title}}</label><input type="number" :aria-label="title+' 端口'" min="1024" max="65535" required v-model.number="draft[k+'Port']"></div>
-<p>请保留至少一种协议。39851 为内部端口。关闭 WireGuard 会清除该节点的对等设备，旧客户端将无法使用该线路。</p>
+<p>请保留至少一种协议。39851 为内部端口。修改端口前请先在云安全组和主机防火墙放行新端口。</p>
 <button class="primary" :disabled="p.busy">保存配置</button>　<button type="button" @click="draft=null">取消</button>
 </form>
 </section>

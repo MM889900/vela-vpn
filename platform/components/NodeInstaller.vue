@@ -8,8 +8,8 @@ const emit = defineEmits<{
 const p = usePortal();
 const editing = ref(false);
 const managed = ref(true);
-const protocols=reactive({wg:true,vless:true,ss:true,vlessPort:24443,ssPort:24444});
-const draft = reactive({ name: "", host: "", port: 51820, tier: 1 });
+const protocols=reactive({vless:true,ss:true,vlessPort:24443,ssPort:24444});
+const draft = reactive({ name: "", host: "", port: 51888, tier: 1 });
 const ticket = ref<{
   id: string;
   command: string;
@@ -52,7 +52,7 @@ function issue(id?: string) {
   if (id && !confirm("重新生成会立即作废旧命令，继续？")) return;
   p.run(async () => {
     version++;
-    ticket.value = await p.api("admin/node-invite", id ? { id } : {...draft,config:managed.value?{...protocols,wgPort:draft.port}:undefined});
+    ticket.value = await p.api("admin/node-invite", id ? { id } : {...draft,config:managed.value?{...protocols}:undefined});
     editing.value = false;
     await refresh();
   });
@@ -85,8 +85,8 @@ function revoke(id: string) {
     <form v-if="editing" class="box space-y-3" @submit.prevent="issue()">
       <h3>部署到独立 VPS</h3>
       <p class="quiet">
-        请使用全新的 Debian 或 Ubuntu 服务器。安装将启用 IPv4 转发，添加
-        WireGuard 和防火墙规则。请在云安全组和主机防火墙放行指定 UDP 端口。
+        请使用全新的 Debian 或 Ubuntu 服务器。安装 VLESS / Shadowsocks
+        节点 Agent。请在云安全组和主机防火墙放行所选协议端口。
       </p>
       <div class="grid sm:grid-cols-2 gap-x-5">
         <OlvuRegionField v-model="draft.name" />
@@ -98,14 +98,6 @@ function revoke(id: string) {
             maxlength="190"
         /></label>
         <label
-          >UDP 端口<input
-            v-model.number="draft.port"
-            type="number"
-            min="1"
-            max="65535"
-            required
-        /></label>
-        <label
           >节点等级<input
             v-model.number="draft.tier"
             type="number"
@@ -114,9 +106,8 @@ function revoke(id: string) {
             required
         /></label>
       </div>
-      <label><input type="checkbox" v-model="managed"> 部署 Agent 2.2 多协议版</label>
+      <label><input type="checkbox" v-model="managed"> 部署 VLESS / Shadowsocks 多协议版</label>
       <div v-if="managed" class="space-y-3">
-        <label><input type="checkbox" v-model="protocols.wg"> WireGuard · UDP {{ draft.port }}</label>
         <div class="grid sm:grid-cols-2 gap-3">
           <label><input type="checkbox" v-model="protocols.vless"> VLESS + REALITY · TCP<input type="number" required min="1024" max="65535" v-model.number="protocols.vlessPort"></label>
           <label><input type="checkbox" v-model="protocols.ss"> Shadowsocks · TCP / UDP<input type="number" required min="1024" max="65535" v-model.number="protocols.ssPort"></label>
@@ -134,8 +125,8 @@ function revoke(id: string) {
     <article v-if="ticket" class="box space-y-3" aria-live="polite">
       <h3>{{ ticket.name }} · 等待 VPS 注册</h3>
       <p>
-        在目标 VPS 的 root 终端执行一次。需预装 curl，放行 UDP
-        {{ ticket.port }}。
+        在目标 VPS 的 root 终端执行一次。需预装 curl，并放行所选
+        VLESS / Shadowsocks 端口。
       </p>
       <p class="quiet">
         命令含一次性安装码，{{
@@ -158,7 +149,7 @@ function revoke(id: string) {
       <div>
         <b>{{ v.name }}</b> · 待注册 · L{{ v.tier
         }}<small
-          >{{ v.host }}:{{ v.port }} · {{ date(v.expiresAt) }} 到期</small
+          >{{ v.host }} · {{ date(v.expiresAt) }} 到期</small
         >
       </div>
       <div class="actions">

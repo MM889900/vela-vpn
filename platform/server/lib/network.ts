@@ -1,4 +1,5 @@
 import {runtime,aggregate} from "./protocols";
+import { clashYaml, subscriptionToken } from "./clash-subscription";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { getHeader, getQuery, setHeader, type H3Event } from "h3";
 import { z } from "zod";
@@ -99,114 +100,6 @@ export async function devices(
     return { ok: true, deviceId: createdId };
   });
 }
-export const online = () => ({ live: true, seen: { gte: later(-90) } });
-export async function subscription(e: H3Event, secret: string) {
-  const d = await db.device.findUnique({
-    where: { tokenHash: hash(secret) },
-    include: { access: { include: { member: true } } },
-  });
-  if (!d || d.paused || d.access.member.banned || !accessible(d.access))
-    fail("订阅已失效或用量已达上限", 403);
-  const nodes = (await db.gateway.findMany({
-    where: { ...online(), tier: { lte: d.access.tier } },
-    orderBy: { name: "asc" },
-  })).filter(n=> !n.protocolReport || (JSON.parse(n.protocolReport).config.wg && JSON.parse(n.protocolReport).wgReady));
-  if (!nodes.length) fail("暂无可用节点", 503);
-  const q = getQuery(e),
-    ip = address(d.id),
-    key = credentials(d.nonce).privateKey;
-  setHeader(
-    e,
-    "subscription-userinfo",
-    "upload=0; download=" +
-      d.access.used +
-      "; total=" +
-      d.access.quota +
-      "; expire=" +
-      Math.floor(+d.access.until / 1000),
-  );
-  setHeader(e, "profile-title", "base64:" + Buffer.from("OLVU").toString("base64"));
-  setHeader(e, "profile-update-interval", "12");
-  setHeader(e, "isp-name", "OLVU");
-  setHeader(e, "isp-url", "https://ios3.cn/account");
-  setHeader(e, "isp-faq", "https://ios3.cn/ios");
-  if (q.format === "wg") {
-    const g = nodes.find((x) => x.id === q.node) || (!q.node ? nodes[0] : null);
-    if (!g) fail("节点不可用");
-    setHeader(
-      e,
-      "content-disposition",
-      'attachment; filename="vela' + d.id + '.conf"',
-    );
-    setHeader(e, "content-type", "application/octet-stream");
-    return `[Interface]
-PrivateKey = ${key}
-Address = ${ip}/32
-DNS = 1.1.1.1
-MTU = 1380
-
-[Peer]
-PublicKey = ${g.publicKey}
-Endpoint = ${g.host}:${g.port}
-AllowedIPs = 0.0.0.0/0, ::/0
-PersistentKeepalive = 25
-`;
-  }
-  if (q.format === "shadowrocket") {
-    const lines = nodes.map((g) => {
-      const host = g.host.includes(":") ? "[" + g.host + "]" : g.host;
-      const params = new URLSearchParams({
-        publicKey: g.publicKey,
-        privateKey: key,
-        ip,
-        dns: "1.1.1.1",
-        udp: "1",
-        mtu: "1380",
-      });
-      return (
-        "wg://" +
-        host +
-        ":" +
-        g.port +
-        "?" +
-        params.toString() +
-        "#" +
-        encodeURIComponent(g.name + " · " + g.id.slice(-6))
-      );
-    });
-    setHeader(e, "content-type", "text/plain; charset=utf-8");
-    setHeader(e, "cache-control", "no-store");
-    return Buffer.from(lines.join("\r\n"), "utf8").toString("base64");
-  }
-  // JSON 同时是 YAML 1.2 的子集。Mihomo 支持整份配置订阅。
-  const proxies = nodes.map((g) => ({
-    name: g.name + " · " + g.id.slice(-6),
-    type: "wireguard",
-    server: g.host,
-    port: g.port,
-    ip,
-    "private-key": key,
-    "public-key": g.publicKey,
-    udp: true,
-    mtu: 1380,
-    "allowed-ips": ["0.0.0.0/0"],
-    "remote-dns-resolve": true,
-    dns: ["1.1.1.1"],
-  }));
-  setHeader(e, "content-type", "text/yaml; charset=utf-8");
-  return JSON.stringify({
-    "mixed-port": 7890,
-    "allow-lan": false,
-    ipv6: false,
-    mode: "rule",
-    proxies,
-    "proxy-groups": [
-      { name: "Vela", type: "select", proxies: proxies.map((p) => p.name) },
-    ],
-    rules: ["MATCH,Vela"],
-  });
-}
-const percentage = z.number().min(0).max(100).optional();
 const transports = z.object({
   vlessPort: z.number().int().min(0).max(65535),
   ssPort: z.number().int().min(0).max(65535),
@@ -221,6 +114,183 @@ function proxyKeys(g: Gateway,d: Device){
     password: derive("olvu-ss:"+scope).toString("base64") };
 }
 const serverPassword = (g:Gateway)=>derive("olvu-ss-server:"+g.id).toString("base64");
+type Transport = z.infer<typeof transports>;
+/** Parsed VLESS/SS transport for a node, or null when missing/invalid/disabled. */
+function nodeTransport(g: Gateway): Transport | null {
+  if (!g.transport) return null;
+  try {
+    const t = transports.parse(JSON.parse(g.transport));
+    let { vlessPort, ssPort } = t;
+    if (g.protocolReport) {
+      const cfg = JSON.parse(g.protocolReport)?.config;
+      if (cfg) {
+        if (!cfg.vless) vlessPort = 0;
+        if (!cfg.ss) ssPort = 0;
+      }
+    }
+    return vlessPort || ssPort ? { ...t, vlessPort, ssPort } : null;
+  } catch {
+    return null;
+  }
+}
+/** A node is usable only via its VLESS/SS transport (WireGuard removed). */
+export function transportReady(g: Pick<Gateway,"transport"|"protocolReport">): boolean {
+  return !!nodeTransport(g as Gateway);
+}
+const nodeName = (g: Gateway) => g.name + " \u00b7 " + g.id.slice(-6);
+const bracketHost = (g: Gateway) =>
+  g.host.includes(":") ? "[" + g.host + "]" : g.host;
+export const online = () => ({ live: true, seen: { gte: later(-90) } });
+export async function subscription(e: H3Event, secret: string) {
+  const requested = subscriptionToken(secret);
+  const d = await db.device.findUnique({
+    where: { tokenHash: hash(requested.secret) },
+    include: { access: { include: { member: true } } },
+  });
+  if (!d || d.paused || d.access.member.banned || !accessible(d.access))
+    fail("订阅已失效或用量已达上限", 403);
+  const nodes = (await db.gateway.findMany({
+    where: { ...online(), tier: { lte: d.access.tier } },
+    orderBy: { name: "asc" },
+  })).filter((n) => nodeTransport(n));
+  if (!nodes.length) fail("暂无可用节点", 503);
+  const q = getQuery(e),
+    format = requested.clash ? "clash" : q.format;
+  if (format === "wg")
+    fail("WireGuard 配置已下线，请更新订阅使用 VLESS / SS 节点", 410);
+  if (format === "shadowrocket") {
+    // VLESS/SS only (WireGuard removed).
+    const vlessLines: string[] = [],
+      ssLines: string[] = [];
+    for (const g of nodes) {
+      const host = bracketHost(g),
+        name = nodeName(g),
+        t = nodeTransport(g);
+      if (t) {
+        const { uuid, password } = proxyKeys(g, d);
+        if (t.vlessPort) {
+          const params = new URLSearchParams({
+            encryption: "none",
+            flow: "xtls-rprx-vision",
+            security: "reality",
+            sni: t.serverName,
+            fp: "chrome",
+            pbk: t.realityKey,
+            sid: t.shortId,
+            type: "tcp",
+          });
+          vlessLines.push(
+            "vless://" + uuid + "@" + host + ":" + t.vlessPort + "?" +
+              params.toString() + "#" + encodeURIComponent(name + " \u00b7 VLESS"),
+          );
+        }
+        if (t.ssPort) {
+          // SS2022 EIH: password is serverPassword:userPassword (SIP002 base64url userinfo).
+          const userinfo = Buffer.from(
+            "2022-blake3-aes-256-gcm:" + serverPassword(g) + ":" + password,
+            "utf8",
+          ).toString("base64url");
+          ssLines.push(
+            "ss://" + userinfo + "@" + host + ":" + t.ssPort + "#" +
+              encodeURIComponent(name + " \u00b7 SS"),
+          );
+        }
+      }
+    }
+    const lines = [...vlessLines, ...ssLines];
+    if (!lines.length) fail("\u6682\u65e0\u53ef\u7528\u8282\u70b9", 503);
+    setHeader(e, "content-type", "text/plain; charset=utf-8");
+    setHeader(e, "cache-control", "no-store");
+    return Buffer.from(lines.join("\r\n"), "utf8").toString("base64");
+  }
+  // Clash/Mihomo YAML: VLESS/SS only (WireGuard removed).
+  type ProxyEntry = { name: string } & Record<string, unknown>;
+  const vlessProxies: ProxyEntry[] = [],
+    ssProxies: ProxyEntry[] = [];
+  for (const g of nodes) {
+    const name = nodeName(g),
+      t = nodeTransport(g);
+    if (t) {
+      const { uuid, password } = proxyKeys(g, d);
+      if (t.vlessPort)
+        vlessProxies.push({
+          name: name + " \u00b7 VLESS",
+          type: "vless",
+          server: g.host,
+          port: t.vlessPort,
+          uuid,
+          flow: "xtls-rprx-vision",
+          tls: true,
+          udp: false,
+          network: "tcp",
+          servername: t.serverName,
+          "reality-opts": {
+            "public-key": t.realityKey,
+            "short-id": t.shortId,
+          },
+          "client-fingerprint": "chrome",
+        });
+      if (t.ssPort)
+        ssProxies.push({
+          name: name + " \u00b7 SS",
+          type: "ss",
+          server: g.host,
+          port: t.ssPort,
+          cipher: "2022-blake3-aes-256-gcm",
+          // SS2022 EIH: serverPassword:userPassword.
+          password: serverPassword(g) + ":" + password,
+          udp: true,
+        });
+    }
+  }
+  const proxies = [...vlessProxies, ...ssProxies];
+  if (!proxies.length) fail("\u6682\u65e0\u53ef\u7528\u8282\u70b9", 503);
+  setHeader(e, "content-type", "text/yaml; charset=utf-8");
+  const config = {
+    "mixed-port": 7890,
+    "allow-lan": false,
+    ipv6: false,
+    mode: "rule",
+    // IPv4-only fake-ip DNS: avoids AAAA lookups stalling on iOS networks.
+    // Bootstrap resolvers must be reachable before the proxy is up, so they
+    // use CN-reachable DNS; real lookups go through the proxy (respect-rules).
+    dns: {
+      enable: true,
+      ipv6: false,
+      "enhanced-mode": "fake-ip",
+      "fake-ip-range": "198.18.0.1/16",
+      "respect-rules": true,
+      "default-nameserver": ["223.5.5.5", "119.29.29.29"],
+      nameserver: [
+        "https://1.1.1.1/dns-query",
+        "https://8.8.8.8/dns-query",
+      ],
+      "proxy-server-nameserver": ["223.5.5.5", "119.29.29.29"],
+    },
+    proxies,
+    "proxy-groups": [
+      {
+        name: "Vela",
+        type: "select",
+        proxies: ["\u81ea\u52a8\u9009\u62e9", ...proxies.map((p) => p.name)],
+      },
+      {
+        name: "\u81ea\u52a8\u9009\u62e9",
+        type: "url-test",
+        proxies: proxies.map((p) => p.name),
+        url: "https://www.gstatic.com/generate_204",
+        interval: 300,
+        tolerance: 50,
+      },
+    ],
+    rules: ["MATCH,Vela"],
+  };
+  if (format === "json") return JSON.stringify(config);
+  setHeader(e, "content-disposition", 'inline; filename="OLVU.yaml"');
+  setHeader(e, "cache-control", "no-store");
+  return clashYaml(config);
+}
+const percentage = z.number().min(0).max(100).optional();
 const report = z.object({
   managed: runtime.optional(),
   transport: transports.optional(),
@@ -310,7 +380,6 @@ export async function sync(e: H3Event, body: unknown) {
       where: { id: g.id },
       data: {
         protocolReport: managed && transport ? JSON.stringify(managed) : null,
-        ...(managed && transport && managed.wgReady && gateway.protocolPolicy && JSON.parse(gateway.protocolPolicy).revision===managed.revision && JSON.parse(gateway.protocolPolicy).wgPort===managed.config.wgPort ? {port:managed.config.wgPort}:{}),
         transport: transport ? JSON.stringify(transport) : null,
         memoryPct,
         diskPct,
@@ -326,8 +395,9 @@ export async function sync(e: H3Event, body: unknown) {
     where: { id: g.id, secretHash: g.secretHash },
   });
   const desired = current.protocolPolicy ? JSON.parse(current.protocolPolicy) : null;
-  // Older WG-only agents may resume authorized peers only when WG is enabled.
-  const compatible = !desired || (managed && transport) || (!transport && desired.wg);
+  // Peers are only issued to VLESS/SS (transport) agents; a legacy
+  // WireGuard-only agent receives none.
+  const compatible = !!(managed && transport) || !!transport;
   const list = current.live && compatible
     ? await db.device.findMany({
         where: {
@@ -361,11 +431,11 @@ export async function desktop(memberId: string, body?: unknown) {
   if (!a || !accessible(a)) fail("套餐无效、已到期或流量已用完", 403);
   const where = { ...online(), tier: { lte: a.tier } };
   if (body === undefined) {
-    const nodes = await db.gateway.findMany({
+    const nodes = (await db.gateway.findMany({
       where,
-      select: { id: true, name: true, host: true, port: true, publicKey: true },
       orderBy: { name: "asc" },
-    });
+    })).filter((n) => nodeTransport(n))
+      .map((n) => ({ id: n.id, name: n.name, host: n.host, port: n.port, publicKey: n.publicKey }));
     return {
       title: a.title,
       until: a.until.toISOString(),
@@ -392,9 +462,9 @@ export async function desktop(memberId: string, body?: unknown) {
   const g = await db.gateway.findFirst({
     where: { ...where, id: input.nodeId },
   });
-  if (!g) fail("没有可用节点", 409);
+  if (!g || !nodeTransport(g)) fail("没有可用节点", 409);
   return {
-    ...(g.transport ? { proxy: { ...transports.parse(JSON.parse(g.transport)), ...proxyKeys(g,d), serverPassword:serverPassword(g) } } : {}),
+    proxy: { ...transports.parse(JSON.parse(g.transport!)), ...proxyKeys(g,d), serverPassword:serverPassword(g) },
     address: address(d.id),
     privateKey: credentials(d.nonce).privateKey,
     publicKey: g.publicKey,

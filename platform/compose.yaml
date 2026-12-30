@@ -46,6 +46,9 @@ services:
       DEV_MAIL: ${DEV_MAIL:-false}
       NUXT_PUBLIC_WINDOWS_URL: ${NUXT_PUBLIC_WINDOWS_URL:-}
       TRUST_EDGE: "true"
+      # BEpusdt is the production USDT gateway; default on so a single-file
+      # compose deploy cannot silently disable USDT. Set false in .env to opt out.
+      OLVU_BEPUSDT_ENABLED: "${OLVU_BEPUSDT_ENABLED:-true}"
       NOW_API_KEY: ${NOW_API_KEY:-}
       NOW_IPN_SECRET: ${NOW_IPN_SECRET:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}

@@ -16,8 +16,10 @@ import {
   audit,
   openAccount,
 } from "./core";
-import { devices, link } from "./network";
+import { devices, link, transportReady } from "./network";
+import { randomBytes } from "node:crypto";
 import { providerReady } from "./payment";
+import { beEnabled } from "./bepusdt";
 const title = z.string().trim().min(1).max(60),
   tier = z.number().int().min(1).max(99);
 const plan = z.object({
@@ -31,13 +33,15 @@ const plan = z.object({
   tier,
   live: z.boolean(),
 });
+// port/publicKey are legacy DB identity fields (WireGuard removed); the
+// admin UI no longer asks for them and the server fills placeholders.
 const gateway = z.object({
   name: title,
   host: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,200}$/i),
-  port: z.number().int().min(1).max(65535),
+  port: z.number().int().min(1).max(65535).optional(),
   tier,
   live: z.boolean(),
-  publicKey: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
+  publicKey: z.string().regex(/^[A-Za-z0-9+/]{43}=$/).optional(),
 });
 const config = z.object({
   logo: z
@@ -69,17 +73,19 @@ export async function nodeStatus() {
       orderBy: { expiresAt: "asc" },
     }),
   ]);
+  const stripWg=(v:any)=>{ if(!v||typeof v!=="object")return v; const {wg,wgPort,wgReady,...rest}=v; if(rest.config)rest.config=stripWg(rest.config); return rest; };
   return {
     nodes: nodes.map((n) => ({
       ...n,
       transport: undefined, protocolPolicy:undefined,protocolReport:undefined,protocolTotals:undefined,
       manager:{
-        desired:n.protocolPolicy?JSON.parse(n.protocolPolicy):null,
-        actual:n.protocolReport?JSON.parse(n.protocolReport):null,
-        totals:n.protocolTotals?JSON.parse(n.protocolTotals):null,
+        desired:n.protocolPolicy?stripWg(JSON.parse(n.protocolPolicy)):null,
+        actual:n.protocolReport?stripWg(JSON.parse(n.protocolReport)):null,
+        totals:n.protocolTotals?stripWg(JSON.parse(n.protocolTotals)):null,
         ports:n.transport?((r)=>({vless:r.vlessPort,ss:r.ssPort}))(JSON.parse(n.transport)):null
       },
-      online: n.live && !!n.seen && n.seen >= later(-90),
+      // Online means recently synced with a usable VLESS/SS transport.
+      online: n.live && !!n.seen && n.seen >= later(-90) && transportReady(n),
     })),
     invites,
   };
@@ -198,7 +204,7 @@ export async function administer(actor: string, op: string, body: any) {
       case "settings": {
         const data = config.parse(body);
         if (
-          (data.usdt && !providerReady("USDT")) ||
+          (data.usdt && !providerReady("USDT") && !beEnabled()) ||
           ((data.alipay || data.wechat) && !providerReady("ALIPAY"))
         )
           fail("请先在服务器配置商户密钥");
@@ -240,8 +246,6 @@ export async function administer(actor: string, op: string, body: any) {
         if(!node.protocolReport) fail("请先升级节点 Agent 并等待同步",409);
         const previous=node.protocolPolicy?JSON.parse(node.protocolPolicy):null;
         if((previous?.revision||"")!==body.revision) fail("配置已变化，请刷新",409);
-        const duplicate=await t.gateway.findFirst({where:{host:node.host,port:cfg.wgPort,NOT:{id:nodeId}}});
-        if(duplicate) fail("同主机已有该端口",409);
         const saved=await t.gateway.updateMany({where:{id:nodeId,protocolPolicy:node.protocolPolicy},data:{protocolPolicy:JSON.stringify({...cfg,revision:token()})}});
         if(!saved.count) fail("配置已变化，请刷新",409);
         break;
@@ -250,13 +254,12 @@ export async function administer(actor: string, op: string, body: any) {
         const data = gateway.parse(body);
         if(key) {
           const old=await t.gateway.findUniqueOrThrow({where:{id:key}});
-          if ((old.protocolReport||old.protocolPolicy)&&old.port!==data.port) fail("请在协议配置中修改端口");
-          await t.gateway.update({where,data});
+          await t.gateway.update({where,data:{...data,port:data.port??old.port,publicKey:data.publicKey??old.publicKey}});
         }
         else {
           const secret = token();
           const n = await t.gateway.create({
-            data: { ...data, secretHash: hash(secret) },
+            data: { ...data, port:data.port??51888, publicKey:data.publicKey??randomBytes(32).toString("base64"), secretHash: hash(secret) },
           });
           result = { id: n.id, secret };
         }

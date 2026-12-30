@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""One-time bootstrap. The WireGuard private key and agent secret stay on this host."""
+"""One-time bootstrap. The node identity key and agent secret stay on this host."""
+import base64
 import hashlib
-import ipaddress
 import json
 import os
 from pathlib import Path
 import re
 import secrets
-import subprocess
 import sys
 import urllib.error
 import urllib.request
 
-from agent import NETWORK, NoRedirect
+from agent import NoRedirect
 
 ROOT = Path("/etc/vela-agent")
 
@@ -23,13 +22,6 @@ def post(site, route, code, body):
         headers={"Authorization": "Bearer " + code, "Content-Type": "application/json"})
     with urllib.request.build_opener(NoRedirect).open(req, timeout=20) as response:
         return json.load(response)
-
-
-def check_routes(routes):
-    for row in routes:
-        dst = row.get("dst", "default")
-        if dst not in ("default", "0.0.0.0/0") and ipaddress.ip_network(dst, strict=False).overlaps(NETWORK):
-            raise SystemExit("Route overlaps 10.96.0.0/12. Use a dedicated VPS.")
 
 
 def enroll(site, port, code, key):
@@ -62,12 +54,13 @@ def main():
             and re.fullmatch(r"[a-f0-9]{64}", code) and 1 <= port <= 65535):
         raise SystemExit("Invalid installation parameters.")
     if action == "check":
-        check_routes(json.loads(subprocess.check_output(["ip", "-j", "-4", "route", "show", "table", "all"])))
         if post(site, "/check", code, {}).get("port") != port:
             raise SystemExit("Port mismatch.")
     elif action == "register":
-        with (ROOT / "key").open("rb") as src:
-            key = subprocess.check_output(["wg", "pubkey"], stdin=src, text=True).strip()
+        # Node identity: a random 32-byte value (base64), not a tunnel key.
+        key = (ROOT / "key").read_text().strip()
+        if len(base64.b64decode(key, validate=True)) != 32:
+            raise SystemExit("Invalid node identity key.")
         enroll(site, port, code, key)
     else:
         raise SystemExit("Unknown operation.")

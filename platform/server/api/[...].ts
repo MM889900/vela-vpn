@@ -1,3 +1,4 @@
+import { beOperations } from "../lib/bepusdt";
 import { dashboard, operations } from "../lib/operations";
 import { z, ZodError } from "zod";
 import {
@@ -11,7 +12,7 @@ import {
 import { site, fail, limit } from "../lib/core";
 import { principal, auth } from "../lib/auth";
 import { purchase, callback } from "../lib/payment";
-import { account, catalog, withdraw } from "../lib/account";
+import { account, catalog, withdraw, checkout } from "../lib/account";
 import { helpdesk } from "../lib/helpdesk";
 import { desktop, devices, sync, subscription } from "../lib/network";
 import { enroll, installer } from "../lib/enrollment";
@@ -48,7 +49,10 @@ export default defineEventHandler(async (e) => {
         post ? raw : (e.node.req.url || "").split("?")[1] || "",
       );
     }
-    if (area === "payment" && post) return await callback(e, action, raw);
+    if (area === "payment" && post) {
+      if (action === "bepusdt") setHeader(e, "Content-Type", "text/plain; charset=utf-8");
+      return await callback(e, action, raw);
+    }
     if (post && !getHeader(e, "content-type")?.startsWith("application/json"))
       fail("仅接受 JSON", 415);
     const body = JSON.parse(raw);
@@ -72,6 +76,7 @@ export default defineEventHandler(async (e) => {
         .parse(q.page || 1);
     const route = async () => {
       if (!post && path === "public") return catalog();
+      if (!post && path === "checkout") return checkout(String(q.id || ""));
       const m = await principal(e);
       if (area === "tickets") {
         if (post && action === "create") await limit(e, "ticket:" + m.id, 5);
@@ -87,6 +92,8 @@ export default defineEventHandler(async (e) => {
       if (area === "admin") {
         if (m.role !== "ADMIN") fail("仅限管理员", 403);
         if (!post && action === "operations") return dashboard();
+        if (action === "bepusdt-status" && !post) return beOperations(m.id, "status", {});
+        if (post && action.startsWith("bepusdt-") && action !== "bepusdt-status") return beOperations(m.id, action.slice(8), body);
         if (
           post &&
           ["epay-save", "epay-remove", "mail-save", "mail-test"].includes(

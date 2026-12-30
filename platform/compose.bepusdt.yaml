@@ -1,0 +1,26 @@
+# Optional: -f compose.yaml -f compose.lite.yaml -f compose.bepusdt.yaml
+services:
+  web:
+    environment:
+      OLVU_BEPUSDT_ENABLED: "true"
+  bepusdt:
+    image: vela-bepusdt:olvu-filtered-20261223
+    build:
+      context: ../bepusdt-olvu-v1.24.4
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 192m
+    memswap_limit: 320m
+    environment:
+      GOMEMLIMIT: 100MiB
+      OLVU_BSC_FILTERED: "1"
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+    volumes:
+      - bepusdt_data:/var/lib/bepusdt
+    # Only accessible to services; no public admin/payment port.
+volumes:
+  bepusdt_data:

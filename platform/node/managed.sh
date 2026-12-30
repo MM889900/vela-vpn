@@ -12,15 +12,18 @@ if [[ ${1:-} == --upgrade ]]; then
  restore(){ trap - ERR; cp -a "$b/"*.py /etc/vela-agent/; systemctl restart vela-agent; exit 1; }
  trap restore ERR
  install -m700 agent.py multiprotocol.py /etc/vela-agent/
+ cp -a /etc/systemd/system/vela-agent.service "$b/" 2>/dev/null || true
+ sed -i '/wg-quick/d' /etc/systemd/system/vela-agent.service
+ systemctl daemon-reload
  systemctl restart vela-agent
  sleep 20
  systemctl is-active --quiet vela-agent
  test -f /run/vela-agent/synced
  trap - ERR
- echo 'Agent 2.2 sync confirmed'
+ echo 'Agent sync confirmed (VLESS/Shadowsocks, no WireGuard)'
  exit
 fi
-[[ ! -e /etc/vela-agent && ! -e /etc/wireguard/vela0.conf && ! -e /var/lib/vela-agent ]]
+[[ ! -e /etc/vela-agent && ! -e /var/lib/vela-agent ]]
 host=$3
 curl -fsSL --proto '=https' --proto-redir '=https' --max-time 240 -o core.zip https://github.com/MM889900/vela-vpn/releases/download/olvu-v3.0.0-rc.1/OLVU-Agent-2.1.0-rc1-linux-amd64.zip
 echo '80e6a7f53295941fba1c2e7352ae2dc81e5f8a58df62e181fc50def70296f030  core.zip' | sha256sum -c -

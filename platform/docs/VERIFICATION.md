@@ -18,7 +18,7 @@
 
 1. 用可用的 Docker 主机实跑 Compose，检查证书续期、重启、备份恢复、管理员轮换和失去数据库后的恢复。当前执行环境没有 Docker 守护进程。
 2. 按当地要求、商户协议与业务准入情况完成独立审查。对允许的服务使用真实商户做端到端验收，核对收款、提现、退款和争议处理。尚未连真实商户或实际扣款。商户签名格式、最低金额、汇率、支付有效期和启用范围以实际账户为准。未执行真实 SMTP 投递。
-3. 使用隔离公网网关和真实 WireGuard、Mihomo 客户端确认路由、DNS、IPv6、MTU、断线与重连。当前没有在真实网卡上部署隧道。握手信息是近似在线状态，不能作为精确并发连接数。
+3. 使用隔离公网网关和真实 OLVU / Mihomo 客户端确认 VLESS / Shadowsocks 路由、DNS、IPv6、断线与重连。近期活跃设备数是近似在线状态，不能作为精确并发连接数。
 4. 同步服务每 15 秒轮询全量授权公钥，以批次上报流量，延迟期间可能小幅超额。单次请求最多 5000 个样本，网关 API 有 1 MiB 限制。没有进行压力测试或高可用演练。大规模部署前需做批次拆分、增量同步和容量评估。节点主机与同步密钥属于受信任边界，失陷后应立即隔离。
 5. npm audit 在锁定版本下列出 4 个中危依赖项，涉及 nuxt、@nuxt/schema、@nuxt/nitro-server 和 @nuxt/vite-builder。高危和严重级别均为 0。具体告警附在本目录的 npm-audit.json。不要公网运行开发服务器。避免依赖路由规则实现授权。本项目直接在服务端校验会话和角色。发布前需逐项复审、修补和回归，不能据此推断不存在其他漏洞。
 6. 一个自然人使用多个互不关联的邮箱仍可能绕过自邀限制。需自行建立适当的提现复核与欺诈处理流程。普通管理员使用邮箱密码与会话认证，正式上线建议对管理入口额外实施独立的强认证与访问控制。
@@ -32,7 +32,7 @@
 - 用户中心 GET /api/user?page=1，含最多 20 行一页的订单、佣金、提现和邀请记录。
 - 下单 POST /api/order，传 planId、months、channel 和 requestId。请求号由客户端生成 UUID，金额只从服务器读取。
 - 提现 POST /api/invite/withdraw，传 fen、account、requestId。余额由已到期未冲销佣金减去未拒绝提现计算。
-- 设备 POST /api/device/{add,rotate,remove}。个人配置 GET /api/subscribe/{token}，可传 format=wg 和 node 节点编号。
+- 设备 POST /api/device/{add,rotate,remove}。个人配置 GET /api/subscribe/{token}（Mihomo YAML；format=shadowrocket 为 Shadowrocket，format=json 为 JSON；format=wg 已下线返回 410）。
 - 安装 GET /api/node-installer 获取公开脚本。POST /api/enroll/check 检查一次性安装码，POST /api/enroll 原子兑换。GET /api/admin/nodes 查看注册与同步状态，POST /api/admin/node-invite 签发或重发，POST /api/admin/node-revoke 撤销。
 - 节点 POST /api/sync。使用 Authorization Bearer 密钥及 batch、samples。节点无权读取用户密码和客户端私钥。
 - 支付 POST /api/payment/{stripe,now}。必须使用支付服务商签名。

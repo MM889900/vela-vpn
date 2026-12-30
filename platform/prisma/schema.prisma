@@ -279,7 +279,8 @@ model Audit {
   @@index([at])
 }
 
-// Only redeemed invitations turn into gateways. No placeholder WireGuard keys.
+// Only redeemed invitations turn into gateways. port/publicKey are legacy
+// node-identity fields kept for DB compatibility (WireGuard removed).
 model GatewayInvite {
   protocolPolicy String? @db.Text
   id        String   @id @default(cuid())
@@ -331,4 +332,9 @@ model MailServer {
   secret   String  @db.Text
   sender   String
   live     Boolean
+}
+
+model BepusdtAdmin {
+  id Int @id
+  secret String @db.Text
 }

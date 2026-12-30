@@ -15,6 +15,8 @@ import {
 } from "./core";
 
 // Only these fixed public installer files are bundled. No host configuration or secrets.
+// The installer port argument is a legacy node-registration identity (DB unique key);
+// no WireGuard service or UDP listener is installed for it.
 export async function installer() {
   const assets = useStorage("assets:gateway");
   const lines = [
@@ -63,7 +65,6 @@ export async function issue(t: Tx, body: unknown, id?: string) {
   const saved=id?(await t.gatewayInvite.findUniqueOrThrow({where:{id}})).protocolPolicy:null;
   const config=id?(saved?policy.parse(JSON.parse(saved)):null):z.object({config:policy.optional()}).parse(body).config;
   const { host, port } = data;
-  if(config && config.wgPort!==port) fail("WireGuard 端口不一致");
   const tls=new URL(origin).hostname;
   if(config && !/^[a-zA-Z0-9.-]+$/.test(tls)) fail("请使用 HTTPS 域名");
   if (await t.gateway.findUnique({ where: { host_port: { host, port } } }))

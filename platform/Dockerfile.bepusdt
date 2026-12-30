@@ -1,0 +1,13 @@
+FROM alpine:3.22
+ARG TARGETARCH
+RUN apk add --no-cache ca-certificates curl && \
+    case "$TARGETARCH" in amd64) sum=fa4a943c020964d717763058d6d8fb07a93f31188301d570f03a89232c87460f;; arm64) sum=28e43368ddd4bb670894af7d67a6a4ee009ac2449ed98e1cb4c8ee1dbabba952;; *) exit 1;; esac && \
+    curl -fL "https://github.com/v03413/BEpusdt/releases/download/v1.24.4/linux-$TARGETARCH-BEpusdt.tar.gz" -o /tmp/be.tar.gz && \
+    echo "$sum  /tmp/be.tar.gz" | sha256sum -c - && \
+    mkdir /tmp/be && tar xzf /tmp/be.tar.gz -C /tmp/be && \
+    binary="$(find /tmp/be -type f -iname bepusdt -print -quit)" && test -n "$binary" && install -m 0755 "$binary" /usr/local/bin/bepusdt && rm -rf /tmp/be /tmp/be.tar.gz
+ENV TZ=UTC
+WORKDIR /var/lib/bepusdt
+EXPOSE 8080
+ENTRYPOINT ["bepusdt"]
+CMD ["start"]

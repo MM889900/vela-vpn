@@ -45,13 +45,11 @@ const labels: Record<string, string> = {
   live: "启用",
   name: "节点名称",
   host: "公网主机名或 IPv4",
-  port: "UDP 端口",
-  publicKey: "WireGuard 公钥",
   brand: "站点名称",
   logo: "Logo 路径（例如 /images/logo.png）",
   support: "客服联系方式",
   banner: "公告",
-  usdt: "NOWPayments USDT",
+  usdt: "USDT（BEpusdt BEP20）",
   alipay: "Stripe 支付宝",
   wechat: "Stripe 微信支付",
   usdFen: "每美元折合人民币分",
@@ -70,7 +68,7 @@ const fields = computed(() =>
         "live",
       ]
     : i.value === 6
-      ? ["name", "host", "port", "publicKey", "tier", "live"]
+      ? ["name", "host", "tier", "live"]
       : [
           "brand",
           "logo",
@@ -144,8 +142,6 @@ function create() {
       : {
           name: "",
           host: "",
-          port: 51820,
-          publicKey: "",
           tier: 1,
           live: false,
         };
@@ -755,8 +751,6 @@ function bulkSuspend(suspended: boolean) {
               i === 2
                 ? money(v.monthly) + " / 月 · " + v.gib + " GiB"
                 : v.host +
-                  ":" +
-                  v.port +
                   " · 最近同步 " +
                   date(v.seen) +
                   (v.cores
@@ -764,7 +758,7 @@ function bulkSuspend(suspended: boolean) {
                     : " · 暂无负载数据")
             }}</small>
             <small v-if="i === 6"
-              >Agent {{ v.agentVersion || "—" }} · 近期握手
+              >Agent {{ v.agentVersion || "—" }} · 近期活跃设备
               {{ v.online ? v.activePeers : "—" }} 台 · 累计上报
               {{ (Number(v.totalBytes) / 1073741824).toFixed(3) }} GiB</small
             >

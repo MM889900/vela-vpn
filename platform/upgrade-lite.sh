@@ -32,7 +32,7 @@ bash backup.sh run
 for i in {1..30}; do
  if probe 2>/dev/null && curl --noproxy '*' --max-time 8 --resolve "$domain:443:127.0.0.1" -fsS "https://$domain/api/public" | grep '"methods"' >/dev/null; then
     trap - ERR
-    echo 'Vela RC1 HTTPS OK'
+    echo 'OLVU HTTPS OK'
     exit 0
  fi
  sleep 4

@@ -230,28 +230,35 @@ try {
   );
   const g = await call(
     "admin/node",
-    {
-      host: "node.invalid",
-      name: "Test",
-      publicKey: randomBytes(32).toString("base64"),
-      port: 51820,
-      tier: 1,
-      live: true,
-    },
+    { host: "node.invalid", name: "Test", tier: 1, live: true },
     "admin",
   );
   const auth = { Authorization: "Bearer " + g.secret };
   await call("device/add", { name: "phone" }, buyer);
-  const ping = { batch: randomUUID(), samples: [] };
+  const transport = {
+    vlessPort: 24443, ssPort: 24444, serverName: "node.invalid",
+    realityKey: randomBytes(32).toString("base64url"), shortId: "0123456789abcdef",
+  };
+  const ping = {
+    batch: randomUUID(), samples: [], transport,
+    managed: {
+      config: { vless: true, vlessPort: 24443, ss: true, ssPort: 24444 },
+      revision: "", error: "", bytes: { vless: "0", ss: "0" },
+    },
+  };
   const peer = (await call("sync", ping, "", 200, auth)).peers[0];
+  assert.ok(peer.uuid && peer.password);
   const device = (await call("user", null, buyer)).access.devices[0];
   const path = device.url.split("/api/")[1];
-  assert.match(await call(path + "?format=wg"), /PrivateKey/);
-  assert.equal(JSON.parse(await call(path)).proxies[0].type, "wireguard");
+  await call(path + "?format=wg", null, "", 410);
+  assert.deepEqual(
+    JSON.parse(await call(path + "?format=json")).proxies.map((x) => x.type),
+    ["vless", "ss"],
+  );
   const detail = { nodeId: g.id, deviceId: device.id };
   const profile = await call("desktop/profile", detail, buyer);
   assert.equal(profile.host, "node.invalid");
-  assert.equal(profile.privateKey.length, 44);
+  assert.equal(profile.proxy.vlessPort, 24443);
   assert.equal(
     (await call("desktop", null, buyer)).devices[0].revision,
     profile.revision,
@@ -279,12 +286,13 @@ try {
   );
   await call("device/pause", { deviceId: device.id, paused: false }, buyer);
   assert.equal(
-    (await call("sync", { batch: randomUUID(), samples: [] }, "", 200, auth))
+    (await call("sync", { ...ping, batch: randomUUID() }, "", 200, auth))
       .peers.length,
     1,
   );
   console.log("PASS Windows 配置、暂停及恢复授权、节点负载");
   const batch = {
+    ...ping,
     batch: randomUUID(),
     memoryPct: 32,
     diskPct: 14,

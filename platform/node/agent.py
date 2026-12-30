@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Vela gateway. Only per-peer byte differences and recent activity leave the node."""
+"""OLVU gateway agent (VLESS/Shadowsocks only; WireGuard removed).
+
+Only per-device byte differences and recent activity leave the node.
+"""
 import socket
-import base64
-import ipaddress
 import json
 import os
-import subprocess
 import time
 import shutil
 import urllib.request
@@ -13,28 +13,16 @@ import uuid
 from pathlib import Path
 
 STATE = Path("/var/lib/vela-agent/state.json")
-IFACE = "vela0"
-NETWORK = ipaddress.ip_network("10.96.0.0/12")
-
-
-def wg(*args):
-    return subprocess.check_output(["wg", *args], text=True, timeout=10)
-
-
-def snapshot():
-    peers = {}
-    for row in wg("show", IFACE, "dump").splitlines()[1:]:
-        key, _, _, _, seen, rx, tx, _ = row.split("\t")
-        peers[key] = (int(rx) + int(tx), time.time() - int(seen) < 150)
-    return peers
+VERSION = "2.3.0"
 
 
 def prepare(previous, current):
+    """Traffic deltas from cumulative per-device counters (pure helper)."""
     samples = []
     totals = {}
     for key, (total, online) in current.items():
         last = previous.get(key, 0)
-        # A restarted interface resets its counters.
+        # A restarted core resets its counters.
         delta = total - last if total >= last else total
         if online or delta:
             samples.append(dict(key=key, bytes=str(delta), online=online))
@@ -51,31 +39,13 @@ def persist(state):
     tmp.replace(STATE)
 
 
-def reconcile(rows):
-    wanted = {}
-    for peer in rows:
-        key, ip = peer["key"], ipaddress.ip_address(peer["ip"])
-        if len(base64.b64decode(key, validate=True)) != 32 or ip not in NETWORK:
-            raise ValueError("invalid peer")
-        wanted[key] = str(ip) + "/32"
-    existing = {}
-    for line in wg("show", IFACE, "allowed-ips").splitlines():
-        key, addresses = line.split(None, 1)
-        existing[key] = addresses.strip()
-    for key in existing.keys() - wanted.keys():
-        wg("set", IFACE, "peer", key, "remove")
-    for key, ip in wanted.items():
-        if existing.get(key) != ip:
-            wg("set", IFACE, "peer", key, "allowed-ips", ip)
-
-
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise ValueError("redirect refused")
 
 
 def metrics():
-    stats = {"agentVersion": "2.0.0"}
+    stats = {"agentVersion": VERSION}
     try:
         disk = shutil.disk_usage("/")
         stats["diskPct"] = round(100 * disk.used / disk.total, 1)
@@ -93,29 +63,46 @@ def metrics():
 
 
 def listening(port):
-    if not port:return False
+    if not port:
+        return False
     try:
-        with socket.create_connection(("127.0.0.1",port),timeout=1):return True
-    except OSError:return False
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except OSError:
+        return False
 
-def defaults(cfg,port):
-    return dict(wg=True,wgPort=port,vless=bool(cfg['vlessPort']),vlessPort=cfg['vlessPort'] or 24443,ss=bool(cfg['ssPort']),ssPort=cfg['ssPort'] or 24444)
+
+def defaults(cfg):
+    # wg/wgPort are legacy compat fields only; WireGuard is never enabled.
+    return dict(wg=False, wgPort=51888, vless=bool(cfg['vlessPort']),
+                vlessPort=cfg['vlessPort'] or 24443, ss=bool(cfg['ssPort']),
+                ssPort=cfg['ssPort'] or 24444)
+
 
 def validate(policy):
-    ports=[policy[k+'Port'] for k in ('wg','vless','ss')]
-    if len(set(ports))!=3 or not all(type(v)==int and 1024<=v<=65535 and v!=39851 for v in ports):
+    ports = [policy[k + 'Port'] for k in ('vless', 'ss')]
+    if len(set(ports)) != 2 or not all(type(v) == int and 1024 <= v <= 65535 and v != 39851 for v in ports):
         raise ValueError("port")
-    if not all(type(policy[k])==bool for k in ('wg','vless','ss')) or not any(policy[k] for k in ('wg','vless','ss')):
+    if not all(type(policy[k]) == bool for k in ('vless', 'ss')) or not any(policy[k] for k in ('vless', 'ss')):
         raise ValueError("enabled")
 
-def configure(proxy,policy,peers,password):
-    validate(policy)
-    if int(wg("show",IFACE,"listen-port"))!=policy["wgPort"]:
-        wg("set",IFACE,"listen-port",str(policy["wgPort"]))
-    reconcile(peers if policy["wg"] else [])
+
+def normalize(policy):
+    """Accept legacy policies (with wg fields) and force WireGuard off."""
+    result = dict(wg=False, wgPort=policy.get("wgPort") or 51888,
+                  vless=policy["vless"], vlessPort=policy["vlessPort"],
+                  ss=policy["ss"], ssPort=policy["ssPort"])
+    validate(result)
+    return result
+
+
+def configure(proxy, policy, peers, password):
+    policy = normalize(policy)
     proxy.cfg.update(vlessPort=policy["vlessPort"] if policy["vless"] else 0,
                      ssPort=policy["ssPort"] if policy["ss"] else 0)
-    proxy.apply(peers,password)
+    proxy.apply(peers, password)
+    return policy
+
 
 def run():
     base = os.environ["VELA_URL"].rstrip("/")
@@ -125,46 +112,46 @@ def run():
     last_sync = time.monotonic()
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     proxy = None
+    applied = None
+    revision = ""
+    error = "waiting"
+    events = []
     if Path("/etc/vela-agent/transport.json").exists():
         from multiprotocol import Sidecar
         proxy = Sidecar()
-        applied=defaults(proxy.cfg,int(wg("show",IFACE,"listen-port")))
-        revision=""
-        error="waiting"
-        events=[]
+        applied = defaults(proxy.cfg)
     while True:
         try:
             # Persist before sending. Reuse the same batch if a response was lost.
             if not state.get("pending"):
-                batch, totals = prepare(state.get("totals", {}), snapshot())
+                batch = dict(batch=str(uuid.uuid4()), samples=[])
                 batch.update(metrics())
                 if proxy:
-                    batch["agentVersion"]="2.2.0-rc1"
-                    amount=sum(int(x["bytes"]) for x in batch["samples"])
-                    ready=error not in ("apply","waiting") and int(wg("show",IFACE,"listen-port"))==applied["wgPort"]
-                    batch["managed"]=dict(config=applied.copy(),revision=revision,wgReady=ready,
-                        error=error,bytes=dict(wg=str(amount),vless="0",ss="0"))
+                    amount = 0
+                    batch["managed"] = dict(config=applied.copy(), revision=revision,
+                                            wgReady=False, error=error,
+                                            bytes=dict(wg="0", vless="0", ss="0"))
                     try:
                         proxy.collect(batch)
                     except Exception as exc:
-                        print("proxy statistics unavailable",type(exc).__name__,flush=True)
+                        print("proxy statistics unavailable", type(exc).__name__, flush=True)
                         proxy.stop()
-                        batch["managed"]["error"]="stats"
-                    batch["transport"]=proxy.public()
-                    for kind in ("vless","ss"):
-                        port=kind+"Port"
+                        batch["managed"]["error"] = "stats"
+                    batch["transport"] = proxy.public()
+                    for kind in ("vless", "ss"):
+                        port = kind + "Port"
                         if not listening(batch["transport"][port]):
-                            batch["transport"][port]=0
-                            if error=="" and applied[kind]:
-                                batch["managed"]["error"]="core"
-                    label=batch["managed"]["error"] or "ok"
-                    if not events or (label,revision)!=(events[0]["state"],events[0]["revision"]):
-                        events.insert(0,dict(at=int(time.time()),state=label,revision=revision))
-                        events=events[:8]
-                    batch["managed"]["events"]=events.copy()
+                            batch["transport"][port] = 0
+                            if error == "" and applied[kind]:
+                                batch["managed"]["error"] = "core"
+                    label = batch["managed"]["error"] or "ok"
+                    if not events or (label, revision) != (events[0]["state"], events[0]["revision"]):
+                        events.insert(0, dict(at=int(time.time()), state=label, revision=revision))
+                        events = events[:8]
+                    batch["managed"]["events"] = events.copy()
                 if hasattr(os, "getloadavg"):
                     batch.update(load1=round(os.getloadavg()[0], 2), cores=os.cpu_count() or 1)
-                state = dict(pending=batch, totals=totals)
+                state = dict(pending=batch, totals={})
                 persist(state)
             request = urllib.request.Request(base + "/api/sync",
                 data=json.dumps(state["pending"]).encode(),
@@ -174,23 +161,19 @@ def run():
                 result = json.load(response)
             if result["batch"] != state["pending"]["batch"]:
                 raise ValueError("invalid acknowledgement")
-            if not proxy:
-                reconcile(result["peers"])
-            else:
+            if proxy:
                 try:
-                    target=result.get("policy",applied).copy()
-                    rev=target.pop("revision","")
-                    configure(proxy,target,result["peers"],result.get("serverPassword"))
-                    applied,revision=target,rev
-                    error="" if result["peers"] else "idle"
+                    target = result.get("policy", applied).copy()
+                    rev = target.pop("revision", "")
+                    applied = configure(proxy, target, result["peers"],
+                                        result.get("serverPassword"))
+                    revision = rev
+                    error = "" if result["peers"] else "idle"
                 except Exception as exc:
                     proxy.stop()
-                    error="apply"
-                    reconcile([])
-                    print("proxy disabled",type(exc).__name__,flush=True)
-            allowed = {row["key"] for row in result["peers"]}
-            state["totals"] = {k:v for k,v in state["totals"].items() if k in allowed}
-            state.pop("pending")
+                    error = "apply"
+                    print("proxy disabled", type(exc).__name__, flush=True)
+            state = dict(totals={})
             persist(state)
             last_sync = time.monotonic()
             # Optional readiness marker for the installer, absent on older units.
@@ -201,9 +184,8 @@ def run():
                     pass
         except Exception as exc:
             print("sync failed:", type(exc).__name__, flush=True)
-            if time.monotonic() - last_sync > 120:
-                if proxy: proxy.stop()
-                reconcile([])
+            if time.monotonic() - last_sync > 120 and proxy:
+                proxy.stop()
         time.sleep(15)
 
 
