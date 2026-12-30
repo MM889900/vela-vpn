@@ -328,6 +328,33 @@ export async function administer(actor: string, op: string, body: any) {
         });
         break;
       }
+      case "trial": {
+        const memberId = id.parse(key);
+        const hours = z.number().int().min(1).max(168).parse(body.hours);
+        const gib = z.number().int().min(1).max(20).parse(body.gib);
+        await lockMember(t, memberId);
+        const member = await t.member.findUnique({
+          where: { id: memberId },
+          select: { role: true, banned: true, trialUsedAt: true,
+            access: { select: { memberId: true } },
+            sales: { where: { state: { in: ["PAID","PENDING","REVIEW","REFUNDED"] } },
+              select: { id: true }, take: 1 },
+          },
+        });
+        if (!member || member.banned || member.role !== "MEMBER")
+          fail("仅限未封禁的普通用户");
+        if (member.trialUsedAt || member.access)
+          fail("该账号已有订阅记录或已试用");
+        if (member.sales.length) fail("已有付费、退款或待处理订单，无法开通试用");
+        await t.member.update({ where: { id: memberId }, data: { trialUsedAt: now() } });
+        await t.access.create({ data: {
+          memberId, title: "新人试用", isTrial: true,
+          until: later(hours * 3600), quota: BigInt(gib) * BigInt(1073741824),
+          tier: 1, slots: 1,
+        } });
+        await audit(t, actor, "trial:" + hours + "h:" + gib + "GiB", memberId);
+        return result;
+      }
       case "grant": {
         const memberId = id.parse(key);
         await lockMember(t, memberId);
@@ -336,6 +363,7 @@ export async function administer(actor: string, op: string, body: any) {
         });
         const data = {
           title: p.title,
+          isTrial: false,
           tier: p.tier,
           slots: p.slots,
           used: BigInt(0),
