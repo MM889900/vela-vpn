@@ -66,6 +66,7 @@ export async function purchase(m: Member, input: unknown) {
     const active = await t.access.findUnique({ where: { memberId: m.id } });
     if (
       active &&
+      !active.isTrial &&
       active.until > now() &&
       (active.tier !== plan.tier ||
         active.slots !== plan.slots ||
@@ -312,7 +313,7 @@ async function settle(
       where: { id: s.memberId },
     });
     const old = await t.access.findUnique({ where: { memberId: s.memberId } });
-    const active = old && old.until > now() ? old : null;
+    const active = old && !old.isTrial && old.until > now() ? old : null;
     await t.receipt.create({ data: { saleId, transactionId: trade, eventId } });
     const review =
       s.state !== "PENDING" ||
@@ -337,6 +338,7 @@ async function settle(
     });
     const data = {
       title: s.title,
+      isTrial: false,
       until: addMonths(active?.until || now(), s.months),
       tier: s.tier,
       slots: s.slots,
@@ -347,7 +349,7 @@ async function settle(
           : active.used
         : BigInt(0),
     };
-    if (!active) await t.device.deleteMany({ where: { memberId: s.memberId } });
+    if (!active && !(old?.isTrial && old.until > now())) await t.device.deleteMany({ where: { memberId: s.memberId } });
     await t.access.upsert({
       where: { memberId: s.memberId },
       create: { memberId: s.memberId, ...data },
